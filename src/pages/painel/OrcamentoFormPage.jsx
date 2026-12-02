@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { TIPOS_OS, tipoDaOS } from '@/lib/tiposOS';
 import { Plus, Save, Send, Trash2 } from 'lucide-react';
 import pb from '@/lib/pocketbaseClient';
 import { useAuth } from '@/contexts/AuthContext';
@@ -10,6 +11,7 @@ import { calcularOrcamento, gerarToken, moeda, notificar, proximoNumero, registr
 import { formatarWhatsapp } from '@/lib/permissoes';
 import CamposTecnicos from '@/components/painel/CamposTecnicos';
 import FotosPoco from '@/components/painel/FotosPoco';
+import LocalizacaoPoco from '@/components/painel/LocalizacaoPoco';
 import OrganizadorCategorias, { subtotalCategoria } from '@/components/painel/OrganizadorCategorias';
 
 const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
@@ -21,7 +23,9 @@ const OrcamentoFormPage = () => {
     const { empresa, user, temPermissao } = useAuth();
     const empresaId = empresa?.id || user?.empresa || null;
     const podeModoTecnico = temPermissao('orcamentos.modo_tecnico_avancado');
-    const [aba, setAba] = useState('orcamento');
+    const [params] = useSearchParams();
+    const tipoInicial = params.get('tipo') === 'tecnica' ? 'tecnica' : 'orcamento';
+    const [aba, setAba] = useState(tipoInicial === 'tecnica' ? 'tecnico' : 'orcamento');
     const navigate = useNavigate();
 
     const [clientes, setClientes] = useState([]);
@@ -34,7 +38,7 @@ const OrcamentoFormPage = () => {
     const [form, setForm] = useState({
         cliente: '', tipo_poco: TIPOS_POCO[0], tipo_solo: TIPOS_SOLO[0], profundidade: 80,
         distancia: 0, cidade: '', estado: 'GO', observacoes: '', desconto_pct: 0, imposto_pct: 0,
-        usar_regras: true, linhas: [], tecnico: {}, categorias: [], fotos: [],
+        usar_regras: true, linhas: [], tecnico: {}, categorias: [], fotos: [], latitude: '', longitude: '', tipo_os: tipoInicial, modelo_pdf: '',
     });
 
     useEffect(() => {
@@ -66,6 +70,8 @@ const OrcamentoFormPage = () => {
                         tecnico: o.tecnico && typeof o.tecnico === 'object' ? o.tecnico : {},
                         categorias: Array.isArray(o.categorias) ? o.categorias : [],
                         fotos: Array.isArray(o.fotos) ? o.fotos : [],
+                        latitude: o.latitude ?? '', longitude: o.longitude ?? '',
+                        tipo_os: tipoDaOS(o), modelo_pdf: o.modelo_pdf || '',
                         numero: o.numero, token: o.token, status: o.status,
                     });
                 } else if (rg) {
@@ -149,6 +155,8 @@ const OrcamentoFormPage = () => {
                 observacoes: form.observacoes,
                 tecnico: form.tecnico || {},
                 fotos: form.fotos || [],
+                latitude: form.latitude === '' ? null : Number(form.latitude),
+                longitude: form.longitude === '' ? null : Number(form.longitude),
                 categorias: (form.categorias || []).map((c, i) => ({
                     nome: c.nome,
                     ordem: i,
@@ -159,7 +167,8 @@ const OrcamentoFormPage = () => {
                 desconto: calculo.desconto,
                 imposto: calculo.imposto,
                 total: calculo.total,
-                modelo_pdf: emp.modelo_pdf || 'moderno',
+                tipo_os: form.tipo_os,
+                modelo_pdf: form.modelo_pdf || (form.tipo_os === 'tecnica' ? TIPOS_OS.tecnica.modelo : emp.modelo_pdf || 'moderno'),
                 criado_por: user?.nome || user?.email || '',
                 snapshot: {
                     desconto_pct: Number(form.desconto_pct || 0),
@@ -210,7 +219,7 @@ const OrcamentoFormPage = () => {
     if (carregando) {
         return (
             <AppShell>
-                <TituloPagina titulo={id ? 'Editar orçamento' : 'Novo orçamento'} />
+                <TituloPagina titulo={id ? 'Editar OS' : 'Criar OS'} />
                 <Esqueleto linhas={10} />
             </AppShell>
         );
@@ -219,12 +228,12 @@ const OrcamentoFormPage = () => {
     return (
         <AppShell>
             <Helmet>
-                <title>{id ? 'Editar orçamento' : 'Novo orçamento'} | AquaGest</title>
+                <title>{id ? 'Editar OS' : 'Criar OS'} | AquaGest</title>
                 <meta name="description" content="Monte orçamentos de perfuração com cálculo automático por metro, deslocamento, materiais, descontos e impostos." />
             </Helmet>
 
             <TituloPagina
-                titulo={id ? `Editar orçamento ${form.numero || ''}` : 'Novo orçamento'}
+                titulo={id ? `Editar OS ${form.numero || ''}` : `Criar ${TIPOS_OS[form.tipo_os].rotulo}`}
                 descricao="Os valores são recalculados automaticamente conforme as regras de preço da empresa."
                 acoes={
                     <>
@@ -239,6 +248,20 @@ const OrcamentoFormPage = () => {
             />
 
             <Erro mensagem={erro} />
+
+            <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+                <span className="text-muted-foreground">Tipo de OS:</span>
+                {Object.entries(TIPOS_OS).filter(([k]) => k === 'orcamento' || podeModoTecnico).map(([k, t]) => (
+                    <button
+                        key={k}
+                        type="button"
+                        onClick={() => { setForm((f) => ({ ...f, tipo_os: k, modelo_pdf: id ? f.modelo_pdf : '' })); setAba(k === 'tecnica' ? 'tecnico' : 'orcamento'); }}
+                        className={`rounded-full border px-3 py-1 text-xs font-medium ${form.tipo_os === k ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-muted-foreground hover:text-foreground'}`}
+                    >
+                        {t.rotulo}
+                    </button>
+                ))}
+            </div>
 
             {podeModoTecnico && (
                 <div className="mb-5 flex flex-wrap gap-2 border-b border-border">
@@ -302,6 +325,7 @@ const OrcamentoFormPage = () => {
                             <Campo rotulo="Estado">
                                 <Selecao {...campo('estado')}>{UFS.map((u) => <option key={u} value={u}>{u}</option>)}</Selecao>
                             </Campo>
+                            <LocalizacaoPoco latitude={form.latitude} longitude={form.longitude} onChange={(p) => setForm((f) => ({ ...f, ...p }))} />
                         </div>
                     </Cartao>
 

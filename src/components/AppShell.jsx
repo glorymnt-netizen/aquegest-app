@@ -24,7 +24,7 @@ import StatusSync from '@/components/StatusSync';
 
 const menuEmpresa = [
     { to: '/painel', rotulo: 'Dashboard', icone: LayoutDashboard, permissao: 'dashboard.visualizar' },
-    { to: '/painel/orcamentos', rotulo: 'Orçamentos', icone: FileText, permissao: 'orcamentos.visualizar' },
+    { to: '/painel/orcamentos', rotulo: 'Ordens de serviço (OS)', icone: FileText, permissao: 'orcamentos.visualizar' },
     { to: '/painel/clientes', rotulo: 'Clientes', icone: UserSquare2, permissao: 'clientes.visualizar' },
     { to: '/painel/produtos', rotulo: 'Produtos e serviços', icone: Package, permissao: 'produtos.visualizar' },
     { to: '/painel/bombas', rotulo: 'Bombas', icone: Droplets, permissao: 'bombas.visualizar' },

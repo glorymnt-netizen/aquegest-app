@@ -6,6 +6,7 @@ import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis
 import pb from '@/lib/pocketbaseClient';
 import { useAuth } from '@/contexts/AuthContext';
 import AppShell from '@/components/AppShell';
+import MapaOperacao from '@/components/painel/MapaOperacao';
 import { Cartao, Erro, Esqueleto, Estatistica, Etiqueta, TituloPagina, Vazio } from '@/components/painel/Ui';
 import { STATUS, dataHoraBR, moeda } from '@/lib/orcamentos';
 
@@ -78,7 +79,7 @@ const DashboardPage = () => {
                         to="/painel/orcamentos/novo"
                         className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-transform active:scale-[0.98]"
                     >
-                        <Plus className="h-4 w-4" /> Novo orçamento
+                        <Plus className="h-4 w-4" /> Criar OS
                     </Link>
                 }
             />
@@ -137,6 +138,8 @@ const DashboardPage = () => {
                             </div>
                         </Cartao>
                     </div>
+
+                    <div className="mt-6"><MapaOperacao orcamentos={orcamentos} /></div>
 
                     <Cartao className="mt-6">
                         <h2 className="font-display text-base font-semibold">Atividades recentes</h2>

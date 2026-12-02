@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
-import { Link } from 'react-router-dom';
-import { Download, Eye, Plus, Search, Trash2 } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ClipboardList, Download, Eye, Plus, Search, Trash2, Wrench } from 'lucide-react';
 import pb from '@/lib/pocketbaseClient';
 import { useAuth } from '@/contexts/AuthContext';
 import AppShell from '@/components/AppShell';
-import { Botao, Entrada, Erro, Esqueleto, Etiqueta, Selecao, Tabela, TituloPagina, Vazio } from '@/components/painel/Ui';
+import { Botao, Entrada, Erro, Esqueleto, Etiqueta, Modal, Selecao, Tabela, TituloPagina, Vazio } from '@/components/painel/Ui';
+import { TIPOS_OS, tipoDaOS } from '@/lib/tiposOS';
 import { STATUS, baixarArquivo, dataBR, moeda, paraCSV, registrarLog } from '@/lib/orcamentos';
 import { SemPermissao } from '@/components/painel/Ui';
 
@@ -20,6 +21,9 @@ const OrcamentosPage = () => {
     const [lista, setLista] = useState([]);
     const [carregando, setCarregando] = useState(true);
     const [erro, setErro] = useState('');
+    const [tipo, setTipo] = useState('todos');
+    const [escolher, setEscolher] = useState(false);
+    const navigate = useNavigate();
     const [busca, setBusca] = useState('');
     const [status, setStatus] = useState('todos');
 
@@ -50,9 +54,9 @@ const OrcamentosPage = () => {
         return lista.filter((o) => {
             const nomeCliente = o.expand?.cliente?.nome || o.snapshot?.cliente?.nome || '';
             const casa = !t || [o.numero, nomeCliente, o.cidade].some((v) => (v || '').toLowerCase().includes(t));
-            return casa && (status === 'todos' || o.status === status);
+            return casa && (status === 'todos' || o.status === status) && (tipo === 'todos' || tipoDaOS(o) === tipo);
         });
-    }, [lista, busca, status]);
+    }, [lista, busca, status, tipo]);
 
     const excluir = async (o) => {
         if (!window.confirm(`Excluir o orçamento ${o.numero}?`)) return;
@@ -84,7 +88,7 @@ const OrcamentosPage = () => {
     if (!podeVisualizar) {
         return (
             <AppShell>
-                <TituloPagina titulo="Orçamentos" />
+                <TituloPagina titulo="Ordens de serviço" />
                 <SemPermissao />
             </AppShell>
         );
@@ -93,20 +97,20 @@ const OrcamentosPage = () => {
     return (
         <AppShell>
             <Helmet>
-                <title>Orçamentos | AquaGest</title>
+                <title>Ordens de serviço | AquaGest</title>
                 <meta name="description" content="Lista de orçamentos de perfuração e manutenção de poços artesianos com filtros, situação e exportação." />
             </Helmet>
 
             <TituloPagina
-                titulo="Orçamentos"
-                descricao="Rascunhos, enviados, aprovados e recusados em um só lugar."
+                titulo="Ordens de serviço"
+                descricao="Todas as OS (de orçamento e técnicas): rascunhos, enviadas, aprovadas e recusadas em um só lugar."
                 acoes={
                     <>
                         {podeExportar && <Botao variante="secundario" onClick={exportar}><Download className="h-4 w-4" /> Exportar CSV</Botao>}
                         {podeCriar && (
-                            <Link to="/painel/orcamentos/novo" className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground active:scale-[0.98] sm:min-h-[40px]">
-                                <Plus className="h-4 w-4" /> Novo orçamento
-                            </Link>
+                            <Botao onClick={() => setEscolher(true)}>
+                                <Plus className="h-4 w-4" /> Criar OS
+                            </Botao>
                         )}
                     </>
                 }
@@ -119,6 +123,10 @@ const OrcamentosPage = () => {
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Entrada value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por número, cliente ou cidade" className="pl-9" />
                 </div>
+                <Selecao value={tipo} onChange={(e) => setTipo(e.target.value)} className="sm:w-48">
+                    <option value="todos">Todos os tipos</option>
+                    {Object.entries(TIPOS_OS).map(([k, t]) => <option key={k} value={k}>{t.rotulo}</option>)}
+                </Selecao>
                 <Selecao value={status} onChange={(e) => setStatus(e.target.value)} className="sm:w-56">
                     <option value="todos">Todas as situações</option>
                     {Object.keys(STATUS).map((k) => <option key={k} value={k}>{STATUS[k].label}</option>)}
@@ -129,17 +137,23 @@ const OrcamentosPage = () => {
                 <Esqueleto linhas={6} />
             ) : filtrados.length === 0 ? (
                 <Vazio
-                    titulo="Nenhum orçamento encontrado"
-                    descricao="Crie o primeiro orçamento com cálculo automático por metro perfurado."
-                    acao={<Link to="/painel/orcamentos/novo" className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"><Plus className="h-4 w-4" /> Novo orçamento</Link>}
+                    titulo="Nenhuma OS encontrada"
+                    descricao="Crie a primeira OS: de orçamento ou técnica do poço."
+                    acao={podeCriar ? <Botao onClick={() => setEscolher(true)}><Plus className="h-4 w-4" /> Criar OS</Botao> : null}
                 />
             ) : (
-                <Tabela cabecalho={['Número', 'Cliente', 'Local', 'Profundidade', 'Situação', 'Total', 'Ações']}>
+                <Tabela cabecalho={['Número', 'Tipo', 'Cliente', 'Local', 'Profundidade', 'Situação', 'Total', 'Ações']}>
                     {filtrados.map((o) => (
                         <tr key={o.id} className="hover:bg-muted/40">
                             <td className="px-4 py-3">
                                 <Link to={`/painel/orcamentos/${o.id}`} className="font-medium text-foreground hover:text-primary">{o.numero}</Link>
                                 <p className="text-xs text-muted-foreground">{dataBR(o.created)}</p>
+                            </td>
+                            <td className="px-4 py-3 text-xs">
+                                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${tipoDaOS(o) === 'tecnica' ? 'bg-amber-100 text-amber-900' : 'bg-sky-100 text-sky-900'}`}>
+                                    {tipoDaOS(o) === 'tecnica' ? <Wrench className="h-3 w-3" /> : <ClipboardList className="h-3 w-3" />}
+                                    {TIPOS_OS[tipoDaOS(o)].curto}
+                                </span>
                             </td>
                             <td className="px-4 py-3 text-muted-foreground">{o.expand?.cliente?.nome || o.snapshot?.cliente?.nome || '—'}</td>
                             <td className="px-4 py-3 text-muted-foreground">{o.cidade || '—'}{o.estado ? ` / ${o.estado}` : ''}</td>
@@ -162,6 +176,24 @@ const OrcamentosPage = () => {
                     ))}
                 </Tabela>
             )}
+            <Modal aberto={escolher} titulo="Criar OS" onFechar={() => setEscolher(false)} largura="max-w-xl">
+                <p className="mb-4 text-sm text-muted-foreground">Escolha o tipo de ordem de serviço:</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                    {Object.entries(TIPOS_OS).filter(([k]) => k === 'orcamento' || temPermissao('orcamentos.modo_tecnico_avancado')).map(([k, t]) => (
+                        <button
+                            key={k}
+                            type="button"
+                            data-tipo-os={k}
+                            onClick={() => navigate(k === 'tecnica' ? '/painel/orcamentos/novo?tipo=tecnica' : '/painel/orcamentos/novo')}
+                            className="flex flex-col items-start gap-2 rounded-xl border border-border p-4 text-left transition hover:border-primary hover:bg-primary/5"
+                        >
+                            {k === 'tecnica' ? <Wrench className="h-6 w-6 text-amber-600" /> : <ClipboardList className="h-6 w-6 text-primary" />}
+                            <span className="font-display font-semibold">{t.rotulo}</span>
+                            <span className="text-xs text-muted-foreground">{t.descricao}</span>
+                        </button>
+                    ))}
+                </div>
+            </Modal>
         </AppShell>
     );
 };
