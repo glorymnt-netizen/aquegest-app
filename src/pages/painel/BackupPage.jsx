@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, CloudDownload, DatabaseBackup, Download, FileUp, HardDrive, Share2 } from 'lucide-react';
+import { CheckCircle2, CloudDownload, DatabaseBackup, Download, FileUp, HardDrive, Loader2, RefreshCw, Share2 } from 'lucide-react';
 import pb from '@/lib/pocketbaseClient';
 import { useAuth } from '@/contexts/AuthContext';
 import AppShell from '@/components/AppShell';
@@ -9,6 +9,8 @@ import { Botao, Cartao, Erro, TituloPagina } from '@/components/painel/Ui';
 import { exportarTudo, substituirTudo } from '@/lib/localDb';
 import { dataHoraBR } from '@/lib/orcamentos';
 import { ImportarSiteForm } from '@/pages/ConfigurarPage';
+import { Entrada } from '@/components/painel/Ui';
+import { SINCRONIZACAO_DISPONIVEL, aoMudarSituacao, ativarSincronizacao, sincronizar } from '@/lib/sync';
 
 const CHAVE_ULTIMO = 'aquegest_ultimo_backup';
 
@@ -17,7 +19,26 @@ const lerUltimo = () => {
 };
 
 const BackupPage = () => {
-    const { recarregarEmpresa, podeGerenciar } = useAuth();
+    const { recarregarEmpresa, podeGerenciar, papel } = useAuth();
+    const [sync, setSync] = useState(null);
+    const [senhaSync, setSenhaSync] = useState('');
+    const [ativando, setAtivando] = useState(false);
+    useEffect(() => aoMudarSituacao(setSync), []);
+
+    const ativar = async (e) => {
+        e.preventDefault();
+        setErro('');
+        setAtivando(true);
+        try {
+            await ativarSincronizacao(senhaSync);
+            setSenhaSync('');
+            setAviso('Sincronização ativada! Agora cadastre o acesso dos funcionários em Funcionários (definindo uma senha para cada um).');
+        } catch (err) {
+            setErro(err?.message || 'Não foi possível ativar a sincronização.');
+        } finally {
+            setAtivando(false);
+        }
+    };
     const navigate = useNavigate();
     const [ultimo, setUltimo] = useState(lerUltimo());
     const [erro, setErro] = useState('');
@@ -110,6 +131,37 @@ const BackupPage = () => {
             )}
 
             <div className="grid gap-5 lg:grid-cols-2">
+                {SINCRONIZACAO_DISPONIVEL && (
+                    <Cartao className="lg:col-span-2">
+                        <p className="flex items-center gap-2 font-display text-base font-semibold"><RefreshCw className="h-5 w-5 text-primary" /> Sincronização entre aparelhos</p>
+                        {sync?.ativa ? (
+                            <>
+                                <p className="mt-2 text-sm text-muted-foreground">
+                                    Ligada. Tudo o que é feito aqui é enviado quando houver internet, e o que os outros aparelhos fizerem chega aqui.
+                                </p>
+                                <p className="mt-2 text-xs text-muted-foreground">
+                                    {sync.pendentes ? `${sync.pendentes} alteração(ões) aguardando envio. ` : 'Nada pendente. '}
+                                    {sync.ultimo ? `Última sincronização: ${dataHoraBR(sync.ultimo)}.` : ''}
+                                </p>
+                                <div className="mt-4"><Botao variante="secundario" onClick={() => sincronizar()} disabled={sync.sincronizando}>{sync.sincronizando ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Sincronizar agora</Botao></div>
+                            </>
+                        ) : papel === 'admin' ? (
+                            <form onSubmit={ativar} className="mt-2 space-y-3">
+                                <p className="text-sm text-muted-foreground">
+                                    Liga a sincronização para a empresa: os dados deste aparelho são enviados e os funcionários passam a ver e enviar OS de qualquer aparelho.
+                                    Faça isso em <strong>um aparelho só</strong> (o principal, com os dados mais completos). Precisa de internet.
+                                </p>
+                                <div className="flex flex-col gap-2 sm:flex-row">
+                                    <Entrada type="password" required placeholder="Confirme a sua senha" value={senhaSync} onChange={(e) => setSenhaSync(e.target.value)} autoComplete="current-password" className="sm:max-w-xs" />
+                                    <Botao type="submit" disabled={ativando}>{ativando && <Loader2 className="h-4 w-4 animate-spin" />} {ativando ? 'Enviando os dados...' : 'Ativar sincronização'}</Botao>
+                                </div>
+                            </form>
+                        ) : (
+                            <p className="mt-2 text-sm text-muted-foreground">A sincronização ainda não foi ligada. Peça ao administrador para ativar.</p>
+                        )}
+                    </Cartao>
+                )}
+
                 <Cartao>
                     <p className="flex items-center gap-2 font-display text-base font-semibold"><DatabaseBackup className="h-5 w-5 text-primary" /> Fazer backup</p>
                     <p className="mt-2 text-sm text-muted-foreground">

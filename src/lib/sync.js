@@ -1,51 +1,103 @@
-// Sincronização com o site (aquegest.com).
-// O app trabalha sempre com os dados do aparelho; quando há internet e uma sessão
-// do site, envia as alterações pendentes e recebe as novidades dos outros aparelhos.
-import PocketBase, { LocalAuthStore } from 'pocketbase';
+// Sincronização entre aparelhos usando o Firebase (Google), sem depender do site antigo.
+//
+// O app trabalha sempre com os dados guardados no aparelho. Quando há internet,
+// envia o que foi alterado aqui e recebe o que mudou nos outros aparelhos da empresa.
+//
+// Estrutura no Firestore:
+//   usuarios/{uid}                         -> { empresa }
+//   empresas/{empresa}                     -> { nome, dono }
+//   empresas/{empresa}/membros/{uid}       -> { papel, ativo, email }
+//   empresas/{empresa}/{colecao}/{id}      -> registros (clientes, orcamentos, ...)
+//   empresas/{empresa}/fotos/{id}          -> fotos das OS (uma por documento)
+import { initializeApp, deleteApp } from 'firebase/app';
+import {
+    EmailAuthProvider,
+    createUserWithEmailAndPassword,
+    connectAuthEmulator,
+    getAuth,
+    reauthenticateWithCredential,
+    sendPasswordResetEmail,
+    signInWithEmailAndPassword,
+    signOut,
+    updatePassword,
+} from 'firebase/auth';
+import {
+    Timestamp,
+    collection,
+    connectFirestoreEmulator,
+    doc,
+    getDoc,
+    getDocs,
+    getFirestore,
+    query,
+    serverTimestamp,
+    setDoc,
+    where,
+    writeBatch,
+} from 'firebase/firestore';
 import pb from '@/lib/pocketbaseClient';
 import { ClientResponseError, SINCRONIZADAS, hashSenha, interno, novoId } from '@/lib/localDb';
+import { firebaseConfig as configProducao } from '@/lib/firebaseConfig';
 
-const URL_PADRAO = 'https://aquegest.com/hcgi/platform';
-// Endereço alternativo só para testes (localStorage "aquegest_url_site").
-const urlTeste = (() => {
-    try { return localStorage.getItem('aquegest_url_site') || ''; } catch (_) { return ''; }
+// Só para testes: com localStorage "aquegest_emulador" o app usa o emulador local do Firebase.
+const usarEmulador = (() => {
+    try { return localStorage.getItem('aquegest_emulador') === '1'; } catch (_) { return false; }
 })();
-export const URL_SITE = urlTeste || URL_PADRAO;
+const firebaseConfig = usarEmulador ? { apiKey: 'demo-key', projectId: 'demo-aquegest', authDomain: 'demo-aquegest.firebaseapp.com' } : configProducao;
+
+export const SINCRONIZACAO_DISPONIVEL = Boolean(firebaseConfig);
+
 const CHAVE_ESTADO = 'aquegest_sync_estado';
-const PAPEIS = ['admin', 'gerente', 'funcionario', 'cliente'];
+const COLECOES_REMOTAS = SINCRONIZADAS;
+const PAPEIS = ['admin', 'gerente', 'funcionario'];
 
-export const remoto = new PocketBase(URL_SITE, new LocalAuthStore('aquegest_sync_sessao'));
-remoto.autoCancellation(false);
+let app = null;
+let auth = null;
+let db = null;
+if (SINCRONIZACAO_DISPONIVEL) {
+    app = initializeApp(firebaseConfig);
+    auth = getAuth(app);
+    db = getFirestore(app);
+    if (usarEmulador) {
+        connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+        connectFirestoreEmulator(db, '127.0.0.1', 8080);
+    }
+}
 
-// ------------------------------------------------------------ estado (para a tela)
+// ------------------------------------------------------------ estado
 
 const lerEstado = () => {
     try { return JSON.parse(localStorage.getItem(CHAVE_ESTADO) || '{}'); } catch (_) { return {}; }
 };
-let estado = { ultimo: '', marcas: {}, empresa: '', campoFotos: null, ...lerEstado() };
-let situacao = { sincronizando: false, erro: '', pendentes: 0 };
+let estado = { ultimo: '', marcas: {}, empresa: '', fotosEnviadas: {}, ...lerEstado() };
+let situacao = { sincronizando: false, erro: '' };
 const ouvintes = new Set();
+let authPronto = false;
 
 const salvarEstado = () => {
     try { localStorage.setItem(CHAVE_ESTADO, JSON.stringify(estado)); } catch (_) { /* */ }
 };
 
 const contarPendentes = () =>
-    SINCRONIZADAS.reduce((n, col) => n + interno.lista(col).filter((r) => r._pendente).length, 0) + interno.lista('_exclusoes').length;
+    COLECOES_REMOTAS.reduce((n, col) => n + interno.lista(col).filter((r) => r._pendente).length, 0) + interno.lista('_exclusoes').length;
 
-const publicar = () => {
-    situacao = { ...situacao, pendentes: contarPendentes() };
-    const info = obterSituacao();
-    ouvintes.forEach((cb) => { try { cb(info); } catch (_) { /* */ } });
-};
+export const syncAtiva = () => SINCRONIZACAO_DISPONIVEL && Boolean(estado.empresa);
+const conectado = () => Boolean(auth?.currentUser);
 
 export const obterSituacao = () => ({
     ...situacao,
+    disponivel: SINCRONIZACAO_DISPONIVEL,
     ativa: syncAtiva(),
+    pendentes: syncAtiva() ? contarPendentes() : 0,
     ultimo: estado.ultimo,
     online: typeof navigator === 'undefined' ? true : navigator.onLine,
-    precisaEntrar: SINCRONIZACAO_HABILITADA && Boolean(estado.empresa) && !remoto.authStore.isValid,
+    precisaEntrar: syncAtiva() && authPronto && !conectado(),
 });
+
+const publicar = () => {
+    const info = obterSituacao();
+    ouvintes.forEach((cb) => { try { cb(info); } catch (_) { /* */ } });
+};
 
 export const aoMudarSituacao = (cb) => {
     ouvintes.add(cb);
@@ -53,128 +105,96 @@ export const aoMudarSituacao = (cb) => {
     return () => ouvintes.delete(cb);
 };
 
-// Liga/desliga a sincronização com o site para todo o app.
-export const SINCRONIZACAO_HABILITADA = false;
-
-export const syncAtiva = () => SINCRONIZACAO_HABILITADA && Boolean(estado.empresa && remoto.authStore.isValid);
-
 // ------------------------------------------------------------ utilidades
 
-const ehErroDeRede = (err) => !err?.status || err.status === 0;
+const ehErroDeRede = (err) =>
+    ['unavailable', 'auth/network-request-failed', 'deadline-exceeded'].includes(err?.code) || !navigator.onLine;
 
-const paraEnvio = (col, rec) => {
+const traduzirErroAuth = (err) => {
+    const c = err?.code || '';
+    if (['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found', 'auth/invalid-email'].includes(c)) return 'E-mail ou senha incorretos.';
+    if (c === 'auth/email-already-in-use') return 'Este e-mail já tem uma conta de acesso.';
+    if (c === 'auth/weak-password') return 'A senha precisa ter pelo menos 6 caracteres.';
+    if (c === 'auth/too-many-requests') return 'Muitas tentativas. Aguarde alguns minutos e tente de novo.';
+    if (c === 'auth/network-request-failed') return 'Sem internet. Tente de novo quando tiver sinal.';
+    if (c === 'auth/requires-recent-login') return 'Por segurança, saia e entre de novo antes de trocar a senha.';
+    return err?.message || 'Não foi possível concluir.';
+};
+
+const refCol = (col) => collection(db, 'empresas', estado.empresa, col);
+const refDoc = (col, id) => doc(db, 'empresas', estado.empresa, col, id);
+
+const limparParaEnvio = (col, rec) => {
     const d = {};
     Object.keys(rec).forEach((k) => {
-        if (k.startsWith('_') || ['collectionId', 'collectionName', 'expand', 'created', 'updated'].includes(k)) return;
+        if (k.startsWith('_') || ['collectionId', 'collectionName', 'expand'].includes(k)) return;
+        if (rec[k] === undefined) return;
         d[k] = rec[k];
     });
     if (col === 'orcamentos' && Array.isArray(rec.fotos)) {
-        // Se o site ainda não tem o campo "fotos", as fotos vão dentro do "snapshot".
-        if (estado.campoFotos === false) {
-            d.snapshot = { ...(rec.snapshot || {}), fotos: rec.fotos };
-            delete d.fotos;
-        }
+        // As fotos vão em documentos próprios; no orçamento fica só a lista (sem a imagem).
+        d.fotos = rec.fotos.map((f) => ({ id: f.id, legenda: f.legenda || '', criado: f.criado || '' }));
     }
-    return d;
-};
-
-export const deRemoto = (col, r, local) => {
-    const rec = { ...r };
-    delete rec.collectionId;
-    delete rec.collectionName;
-    delete rec.expand;
-    if (col === 'orcamentos') {
-        const fotos = Array.isArray(r.fotos) && r.fotos.length ? r.fotos : r.snapshot?.fotos;
-        if (Array.isArray(fotos)) rec.fotos = fotos;
-        if (rec.snapshot?.fotos) {
-            rec.snapshot = { ...rec.snapshot };
-            delete rec.snapshot.fotos;
-        }
-    }
-    if (col === 'users') {
-        rec.email = String(rec.email || local?.email || '').toLowerCase();
-        if (local?._senha) {
-            rec._senha = local._senha;
-            rec._sal = local._sal;
-        }
-        if (rec.papel === 'superadmin') {
-            rec.papel = 'admin';
-            rec.empresa = estado.empresa;
-        } else if (!PAPEIS.includes(rec.papel)) {
-            rec.papel = local?.papel || 'funcionario';
-        }
-    }
-    return rec;
-};
-
-const filtroDe = (col, empresa) => {
-    if (col === 'empresas') return remoto.filter('id = {:e}', { e: empresa });
-    if (col === 'orcamento_categorias') return remoto.filter('orcamento.empresa = {:e}', { e: empresa });
-    return remoto.filter('empresa = {:e}', { e: empresa });
+    return JSON.parse(JSON.stringify(d));
 };
 
 // ------------------------------------------------------------ envio
 
-async function enviarRegistro(col, rec) {
-    const dados = paraEnvio(col, rec);
-    let salvo;
-    if (col === 'logs' || col === 'notificacoes') {
-        // registros que só são criados (o site não permite editar)
-        try {
-            salvo = await remoto.collection(col).create({ ...dados, id: rec.id });
-        } catch (err) {
-            if (err?.status !== 400) throw err;
-            salvo = rec; // já existe no site
-        }
-    } else {
-        try {
-            salvo = await remoto.collection(col).update(rec.id, dados);
-        } catch (err) {
-            if (err?.status !== 404) throw err;
-            salvo = await remoto.collection(col).create({ ...dados, id: rec.id });
-        }
-    }
-    if (col === 'orcamentos' && Array.isArray(rec.fotos) && rec.fotos.length && estado.campoFotos !== false) {
-        if (!Array.isArray(salvo.fotos)) {
-            // O site não guardou as fotos: passa a mandá-las dentro do snapshot.
-            estado.campoFotos = false;
-            salvarEstado();
-            await remoto.collection(col).update(rec.id, paraEnvio(col, rec));
-        } else {
-            estado.campoFotos = true;
-        }
-    }
-    const atual = interno.obter(col, rec.id);
-    if (atual && atual.updated === rec.updated) {
-        const limpo = { ...atual };
-        delete limpo._pendente;
-        delete limpo._erroSync;
-        await interno.salvar(col, limpo);
+async function enviarFotos(rec) {
+    const enviadas = estado.fotosEnviadas[rec.id] || [];
+    for (const f of rec.fotos || []) {
+        if (!f?.data || enviadas.includes(f.id)) continue;
+        // eslint-disable-next-line no-await-in-loop
+        await setDoc(refDoc('fotos', f.id), { orcamento: rec.id, data: f.data, criado: f.criado || '', _srv: serverTimestamp() });
+        enviadas.push(f.id);
+        estado.fotosEnviadas[rec.id] = enviadas;
+        salvarEstado();
     }
 }
 
 async function enviarPendentes() {
-    for (const col of SINCRONIZADAS) {
+    for (const col of COLECOES_REMOTAS) {
         const pendentes = interno.lista(col).filter((r) => r._pendente);
         for (const rec of pendentes) {
+            if (col === 'users' && rec.empresa !== estado.empresa) continue;
+            if (col !== 'users' && col !== 'empresas' && rec.empresa && rec.empresa !== estado.empresa) continue;
             try {
-                // eslint-disable-next-line no-await-in-loop
-                await enviarRegistro(col, rec);
+                if (col === 'orcamentos') await enviarFotos(rec);
+                if (col === 'empresas') {
+                    // eslint-disable-next-line no-await-in-loop
+                    await setDoc(doc(db, 'empresas', estado.empresa), { ...limparParaEnvio(col, rec), _srv: serverTimestamp() }, { merge: true });
+                } else {
+                    // eslint-disable-next-line no-await-in-loop
+                    await setDoc(refDoc(col, rec.id), { ...limparParaEnvio(col, rec), _excluido: false, _srv: serverTimestamp() });
+                }
+                if (col === 'users' && rec.uid && ['admin', 'gerente'].includes(pb.authStore.record?.papel)) {
+                    // eslint-disable-next-line no-await-in-loop
+                    await setDoc(refDoc('membros', rec.uid), { papel: PAPEIS.includes(rec.papel) ? rec.papel : 'funcionario', ativo: rec.ativo !== false, email: rec.email, usuario: rec.id });
+                }
+                const atual = interno.obter(col, rec.id);
+                if (atual && atual.updated === rec.updated) {
+                    const limpo = { ...atual };
+                    delete limpo._pendente;
+                    delete limpo._erroSync;
+                    // eslint-disable-next-line no-await-in-loop
+                    await interno.salvar(col, limpo);
+                }
             } catch (err) {
-                if (ehErroDeRede(err) || err?.status === 401) throw err;
-                // Recusado pelo site (permissão ou dado inválido): guarda o motivo e não tenta de novo.
+                if (ehErroDeRede(err) || err?.code === 'unauthenticated') throw err;
                 // eslint-disable-next-line no-await-in-loop
-                await interno.salvar(col, { ...rec, _pendente: false, _erroSync: err?.message || 'recusado' });
-                console.warn('[AquaGest] Site recusou', col, rec.id, err?.response || err);
+                await interno.salvar(col, { ...rec, _pendente: false, _erroSync: err?.code || err?.message || 'recusado' });
+                console.warn('[AquaGest] Sincronização recusou', col, rec.id, err);
             }
         }
     }
     for (const ex of interno.lista('_exclusoes')) {
-        try {
-            // eslint-disable-next-line no-await-in-loop
-            await remoto.collection(ex.col).delete(ex.rid);
-        } catch (err) {
-            if (ehErroDeRede(err) || err?.status === 401) throw err;
+        if (COLECOES_REMOTAS.includes(ex.col) && ex.col !== 'empresas') {
+            try {
+                // eslint-disable-next-line no-await-in-loop
+                await setDoc(refDoc(ex.col, ex.rid), { id: ex.rid, _excluido: true, _srv: serverTimestamp() });
+            } catch (err) {
+                if (ehErroDeRede(err)) throw err;
+            }
         }
         // eslint-disable-next-line no-await-in-loop
         await interno.remover('_exclusoes', ex.id);
@@ -183,56 +203,79 @@ async function enviarPendentes() {
 
 // ------------------------------------------------------------ recebimento
 
-const RECEBER = ['empresas', 'users', 'clientes', 'itens', 'regras_preco', 'orcamentos', 'orcamento_categorias', 'notificacoes', 'logs'];
-const RECONCILIAR = ['users', 'clientes', 'itens', 'regras_preco', 'orcamentos', 'orcamento_categorias'];
+const tsParaTexto = (ts) => (ts?.toMillis ? String(ts.toMillis()) : '');
 
-async function receber() {
-    const empresa = estado.empresa;
-    let mudou = false;
-    for (const col of RECEBER) {
-        const marca = estado.marcas[col];
-        let filtro = filtroDe(col, empresa);
-        if (marca) filtro = `(${filtro}) && updated >= "${marca}"`;
-        let lista;
-        try {
-            // eslint-disable-next-line no-await-in-loop
-            lista = await remoto.collection(col).getFullList({ batch: 200, filter: filtro, sort: 'updated' });
-        } catch (err) {
-            if (ehErroDeRede(err) || err?.status === 401) throw err;
-            continue; // coleção sem permissão para este usuário
-        }
-        for (const r of lista) {
-            const local = interno.obter(col, r.id);
-            if (local?._pendente) continue;
-            if (local && local.updated === r.updated) continue;
-            // eslint-disable-next-line no-await-in-loop
-            await interno.salvar(col, deRemoto(col, r, local));
-            mudou = true;
-        }
-        if (lista.length) estado.marcas[col] = lista[lista.length - 1].updated;
+async function receberColecao(col) {
+    const marca = estado.marcas[col];
+    const base = col === 'empresas' ? null : refCol(col);
+    let docs;
+    if (col === 'empresas') {
+        const d = await getDoc(doc(db, 'empresas', estado.empresa));
+        docs = d.exists() ? [d] : [];
+    } else {
+        const q = marca ? query(base, where('_srv', '>', Timestamp.fromMillis(Number(marca)))) : base;
+        docs = (await getDocs(q)).docs;
     }
-
-    // Registros apagados no site (ou em outro aparelho) somem daqui também.
-    for (const col of RECONCILIAR) {
-        let ids;
-        try {
-            // eslint-disable-next-line no-await-in-loop
-            ids = new Set((await remoto.collection(col).getFullList({ batch: 500, filter: filtroDe(col, empresa), fields: 'id' })).map((r) => r.id));
-        } catch (err) {
-            if (ehErroDeRede(err) || err?.status === 401) throw err;
+    let mudou = false;
+    let maior = Number(marca || 0);
+    for (const d of docs) {
+        const r = d.data();
+        const ms = r._srv?.toMillis ? r._srv.toMillis() : 0;
+        if (ms > maior) maior = ms;
+        const id = col === 'empresas' ? estado.empresa : d.id;
+        const local = interno.obter(col, id);
+        if (local?._pendente) continue;
+        if (r._excluido) {
+            if (local) {
+                // eslint-disable-next-line no-await-in-loop
+                await interno.remover(col, id);
+                mudou = true;
+            }
             continue;
         }
-        const locais = interno.lista(col).filter((r) => {
-            if (r._pendente) return false;
-            if (col === 'orcamento_categorias') return interno.obter('orcamentos', r.orcamento)?.empresa === empresa;
-            return r.empresa === empresa;
-        });
-        for (const r of locais) {
-            if (ids.has(r.id)) continue;
-            if (col === 'users' && r.id === pb.authStore.record?.id) continue;
+        const rec = { ...r, id };
+        delete rec._srv;
+        delete rec._excluido;
+        delete rec.dono;
+        if (col === 'users') {
+            if (local?._senha) {
+                rec._senha = local._senha;
+                rec._sal = local._sal;
+            }
+            if (!PAPEIS.includes(rec.papel) && rec.papel !== 'cliente') rec.papel = local?.papel || 'funcionario';
+        }
+        if (col === 'orcamentos' && Array.isArray(r.fotos)) {
+            const fotosLocais = new Map((local?.fotos || []).map((f) => [f.id, f]));
+            const fotos = [];
+            for (const meta of r.fotos) {
+                let data = fotosLocais.get(meta.id)?.data;
+                if (!data) {
+                    // eslint-disable-next-line no-await-in-loop
+                    const fd = await getDoc(refDoc('fotos', meta.id));
+                    data = fd.exists() ? fd.data().data : '';
+                }
+                if (data) fotos.push({ ...meta, data });
+            }
+            rec.fotos = fotos;
+            estado.fotosEnviadas[id] = fotos.map((f) => f.id);
+        }
+        // eslint-disable-next-line no-await-in-loop
+        await interno.salvar(col, rec);
+        mudou = true;
+    }
+    if (maior) estado.marcas[col] = String(maior);
+    return mudou;
+}
+
+async function receber() {
+    let mudou = false;
+    for (const col of COLECOES_REMOTAS) {
+        try {
             // eslint-disable-next-line no-await-in-loop
-            await interno.remover(col, r.id);
-            mudou = true;
+            if (await receberColecao(col)) mudou = true;
+        } catch (err) {
+            if (ehErroDeRede(err)) throw err;
+            console.warn('[AquaGest] Falha ao receber', col, err);
         }
     }
     return mudou;
@@ -244,7 +287,7 @@ let emAndamento = null;
 let deNovo = false;
 
 export function sincronizar() {
-    if (!syncAtiva()) {
+    if (!syncAtiva() || !conectado() || !navigator.onLine) {
         publicar();
         return Promise.resolve(false);
     }
@@ -258,7 +301,6 @@ export function sincronizar() {
         let mudou = false;
         try {
             await interno.iniciar();
-            if (!navigator.onLine) throw Object.assign(new Error('offline'), { status: 0 });
             await enviarPendentes();
             mudou = await receber();
             estado.ultimo = new Date().toISOString();
@@ -266,14 +308,8 @@ export function sincronizar() {
             situacao = { ...situacao, erro: '' };
             if (mudou) interno.avisar('*', 'sync', null);
         } catch (err) {
-            if (err?.status === 401) {
-                remoto.authStore.clear();
-                situacao = { ...situacao, erro: 'Entre de novo com internet para voltar a sincronizar.' };
-            } else if (ehErroDeRede(err)) {
-                situacao = { ...situacao, erro: '' };
-            } else {
-                situacao = { ...situacao, erro: err?.message || 'Falha ao sincronizar.' };
-            }
+            situacao = { ...situacao, erro: ehErroDeRede(err) ? '' : 'Falha ao sincronizar. Tentaremos de novo.' };
+            if (!ehErroDeRede(err)) console.warn('[AquaGest] Falha na sincronização', err);
         } finally {
             situacao = { ...situacao, sincronizando: false };
             emAndamento = null;
@@ -294,8 +330,10 @@ let iniciado = false;
 export function iniciarSincronizacao() {
     if (iniciado || typeof window === 'undefined') return;
     iniciado = true;
+    if (!SINCRONIZACAO_DISPONIVEL) return;
     pb.ganchoUsuarios = ganchoUsuarios;
-    interno.iniciar().then(() => {
+    auth.onAuthStateChanged(() => {
+        authPronto = true;
         publicar();
         sincronizar();
     });
@@ -306,119 +344,195 @@ export function iniciarSincronizacao() {
     });
     setInterval(() => sincronizar(), 2 * 60 * 1000);
     import('@/lib/localDb').then(({ aoAlterarDados }) =>
-        aoAlterarDados((col, acao) => {
+        aoAlterarDados((_col, acao) => {
             if (acao === 'sync' || acao === 'reset') return;
             publicar();
             clearTimeout(timerAlteracao);
             timerAlteracao = setTimeout(() => sincronizar(), 2500);
         }),
     );
-    // Renova a sessão do site enquanto houver internet, para ela não vencer.
-    if (remoto.authStore.isValid && navigator.onLine) {
-        remoto.collection('users').authRefresh().catch(() => {});
+}
+
+// ------------------------------------------------------------ ativar (administrador)
+
+// Liga a sincronização para a empresa deste aparelho e envia todos os dados.
+export async function ativarSincronizacao(senha) {
+    if (!SINCRONIZACAO_DISPONIVEL) throw new Error('Sincronização ainda não configurada.');
+    if (!navigator.onLine) throw new Error('É preciso estar com internet para ativar.');
+    const eu = pb.authStore.record;
+    const local = interno.obter('users', eu.id);
+    if (!local || (await hashSenha(senha, local._sal)) !== local._senha) throw new Error('Senha incorreta.');
+    let cred;
+    try {
+        cred = await createUserWithEmailAndPassword(auth, eu.email, senha);
+    } catch (err) {
+        if (err?.code !== 'auth/email-already-in-use') throw new Error(traduzirErroAuth(err));
+        try {
+            cred = await signInWithEmailAndPassword(auth, eu.email, senha);
+        } catch (e2) {
+            throw new Error('Este e-mail já tem conta na sincronização com outra senha. Use a senha de lá.');
+        }
     }
-}
-
-// ------------------------------------------------------------ login e sessão
-
-export function ativarSessao(token, record, empresa) {
-    if (!SINCRONIZACAO_HABILITADA) return;
-    remoto.authStore.save(token, record);
-    if (estado.empresa !== empresa) {
-        estado = { ultimo: '', marcas: {}, empresa, campoFotos: estado.campoFotos ?? null };
+    const uid = cred.user.uid;
+    const empresaId = eu.empresa;
+    const emp = interno.obter('empresas', empresaId);
+    const ref = doc(db, 'empresas', empresaId);
+    const existente = await getDoc(ref).catch(() => null);
+    if (!existente?.exists()) {
+        await setDoc(ref, { ...limparParaEnvio('empresas', emp || { nome: '' }), dono: uid, _srv: serverTimestamp() });
     }
+    await setDoc(doc(db, 'empresas', empresaId, 'membros', uid), { papel: 'admin', ativo: true, email: eu.email, usuario: eu.id });
+    await setDoc(doc(db, 'usuarios', uid), { empresa: empresaId });
+
+    estado = { ultimo: '', marcas: {}, empresa: empresaId, fotosEnviadas: {} };
     salvarEstado();
+    // Marca tudo desta empresa para envio.
+    for (const col of COLECOES_REMOTAS) {
+        for (const r of interno.lista(col)) {
+            const daEmpresa =
+                col === 'empresas' ? r.id === empresaId
+                    : col === 'orcamento_categorias' ? interno.obter('orcamentos', r.orcamento)?.empresa === empresaId
+                        : r.empresa === empresaId;
+            if (!daEmpresa) continue;
+            const extra = col === 'users' && r.id === eu.id ? { uid } : {};
+            // eslint-disable-next-line no-await-in-loop
+            await interno.salvar(col, { ...r, ...extra, _pendente: true });
+        }
+    }
     publicar();
+    await sincronizar();
 }
 
-export function desativarSincronizacao() {
-    remoto.authStore.clear();
-    estado = { ultimo: '', marcas: {}, empresa: '', campoFotos: null };
+// Novo aparelho: entra com a conta da empresa e baixa todos os dados.
+export async function entrarEmNovoAparelho(email, senha, aoProgresso = () => {}) {
+    if (!SINCRONIZACAO_DISPONIVEL) throw new Error('Sincronização ainda não configurada.');
+    const e = String(email || '').trim().toLowerCase();
+    let cred;
+    try {
+        cred = await signInWithEmailAndPassword(auth, e, senha);
+    } catch (err) {
+        throw new Error(traduzirErroAuth(err));
+    }
+    aoProgresso('Procurando a sua empresa...');
+    const u = await getDoc(doc(db, 'usuarios', cred.user.uid));
+    if (!u.exists()) {
+        await signOut(auth);
+        throw new Error('Esta conta não está ligada a nenhuma empresa. Peça ao administrador para cadastrar você.');
+    }
+    estado = { ultimo: '', marcas: {}, empresa: u.data().empresa, fotosEnviadas: {} };
     salvarEstado();
+    aoProgresso('Baixando os dados da empresa...');
+    await interno.iniciar();
+    await receber();
+    estado.ultimo = new Date().toISOString();
+    salvarEstado();
+    await guardarSenhaLocal(cred.user.uid, e, senha);
     publicar();
+    return pb.collection('users').authWithPassword(e, senha);
 }
 
-// Entra no app: com internet, confere a senha no site e atualiza a cópia local;
-// sem internet (ou site fora do ar), confere a senha guardada no aparelho.
+async function guardarSenhaLocal(uid, email, senha) {
+    let local = interno.lista('users').find((x) => x.uid === uid) || interno.lista('users').find((x) => x.email === email);
+    const sal = novoId();
+    const h = await hashSenha(senha, sal);
+    if (!local) {
+        const m = await getDoc(doc(db, 'empresas', estado.empresa, 'membros', uid)).catch(() => null);
+        local = { id: uid, uid, email, nome: email, papel: m?.data()?.papel || 'funcionario', ativo: true, empresa: estado.empresa, created: '', updated: '' };
+    }
+    await interno.salvar('users', { ...local, uid, email, troca_senha: false, _sal: sal, _senha: h });
+}
+
+// ------------------------------------------------------------ login
+
+// Com a sincronização ligada e internet, a senha é conferida na conta da empresa
+// (assim uma senha trocada em outro aparelho vale aqui também). Sem internet, vale a do aparelho.
 export async function entrar(email, senha) {
     const e = String(email || '').trim().toLowerCase();
     await interno.iniciar();
-    if (SINCRONIZACAO_HABILITADA && navigator.onLine) {
-        let auth = null;
-        try {
-            auth = await remoto.collection('users').authWithPassword(e, senha);
-        } catch (err) {
-            if (err?.status === 400) {
-                // Usuário só existe neste aparelho (ex.: "começar do zero"): tenta a senha local.
-                const local = interno.lista('users').find((u) => u.email === e);
-                if (local && !estado.empresa) return pb.collection('users').authWithPassword(e, senha);
-                throw new ClientResponseError(400, 'Failed to authenticate.');
-            }
-            auth = null; // site fora do alcance: segue offline
-        }
-        if (auth) {
-            const r = auth.record;
-            const local = interno.lista('users').find((u) => u.id === r.id || u.email === e);
-            let empresa = r.empresa || local?.empresa || estado.empresa || '';
-            if (!empresa) {
-                const empresas = await remoto.collection('empresas').getFullList({ fields: 'id,nome' }).catch(() => []);
-                if (empresas.length === 1) empresa = empresas[0].id;
-                else {
-                    remoto.authStore.clear();
-                    throw new ClientResponseError(400, 'Esta conta administra várias empresas. Use "Trazer meus dados do site" na tela inicial para escolher qual.');
+    if (syncAtiva() && navigator.onLine) {
+        const local = interno.lista('users').find((u) => u.email === e);
+        if (local?.uid || !local) {
+            try {
+                const cred = await signInWithEmailAndPassword(auth, e, senha);
+                await guardarSenhaLocal(cred.user.uid, e, senha);
+                const res = await pb.collection('users').authWithPassword(e, senha);
+                sincronizar();
+                return res;
+            } catch (err) {
+                if (['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found'].includes(err?.code) && local?.uid) {
+                    throw new ClientResponseError(400, 'Failed to authenticate.');
                 }
+                // sem conta na sincronização ou sem rede: segue com a senha do aparelho
             }
-            const sal = novoId();
-            const rec = deRemoto('users', { ...r, empresa: r.empresa || empresa }, local);
-            if (r.papel === 'superadmin') rec.papel = 'admin';
-            rec.empresa = empresa;
-            rec._sal = sal;
-            rec._senha = await hashSenha(senha, sal);
-            if (local && local.id !== r.id) await interno.remover('users', local.id);
-            await interno.salvar('users', rec);
-            ativarSessao(remoto.authStore.token, r, empresa);
-            const res = await pb.collection('users').authWithPassword(e, senha);
-            await sincronizar();
-            return res;
         }
     }
     return pb.collection('users').authWithPassword(e, senha);
 }
 
-// Cadastro e alteração de funcionários precisam passar pelo site quando a sincronização está ativa,
-// porque é o site que guarda as senhas de acesso de cada um.
+export async function sairDaConta() {
+    if (auth?.currentUser) await signOut(auth).catch(() => {});
+    publicar();
+}
+
+export async function enviarEmailNovaSenha(email) {
+    if (!SINCRONIZACAO_DISPONIVEL) throw new Error('indisponível');
+    await sendPasswordResetEmail(auth, String(email || '').trim().toLowerCase());
+}
+
+// ------------------------------------------------------------ funcionários
+
+// Com a sincronização ligada, criar acesso ou trocar senha de alguém também
+// cria/atualiza a conta dessa pessoa na sincronização (precisa de internet).
 async function ganchoUsuarios(op, id, dados) {
-    if (!syncAtiva()) return null;
-    if (!navigator.onLine) {
-        throw new ClientResponseError(0, 'Para cadastrar ou alterar funcionários e senhas é preciso estar com internet.');
+    if (!syncAtiva() || !conectado()) return null;
+    const temSenha = Boolean(dados?.password);
+    if (op === 'delete') {
+        // Bloqueia o acesso da pessoa removida aos dados da empresa.
+        const alvoEx = interno.obter('users', id);
+        if (!alvoEx?.uid) return null;
+        if (!navigator.onLine) throw new ClientResponseError(0, 'Para remover o acesso de alguém é preciso estar com internet.');
+        await setDoc(doc(db, 'empresas', estado.empresa, 'membros', alvoEx.uid), { ativo: false }, { merge: true });
+        return null;
     }
+    if (!temSenha) return null;
+    if (!navigator.onLine) throw new ClientResponseError(0, 'Para criar acesso ou trocar senha é preciso estar com internet.');
+    const meuId = pb.authStore.record?.id;
+    const alvo = op === 'update' ? interno.obter('users', id) : null;
     try {
-        if (op === 'create') {
-            const d = { ...dados, empresa: dados.empresa || estado.empresa, emailVisibility: true };
-            return await remoto.collection('users').create(d);
-        }
-        if (op === 'update') {
-            const d = { ...dados };
-            if (!d.password) {
-                delete d.password;
-                delete d.passwordConfirm;
+        if (op === 'update' && id === meuId && auth.currentUser) {
+            if (dados.oldPassword) {
+                await reauthenticateWithCredential(auth.currentUser, EmailAuthProvider.credential(auth.currentUser.email, dados.oldPassword));
             }
-            delete d.email; // o site exige confirmação por e-mail para trocar o e-mail
-            const meuId = remoto.authStore.record?.id;
-            const r = await remoto.collection('users').update(id, d);
-            if (id === meuId && dados.password) {
-                await remoto.collection('users').authWithPassword(remoto.authStore.record.email, dados.password).catch(() => {});
-            }
-            return r;
-        }
-        if (op === 'delete') {
-            await remoto.collection('users').delete(id);
+            await updatePassword(auth.currentUser, dados.password);
             return null;
         }
+        if (op === 'update' && alvo?.uid) {
+            throw new ClientResponseError(400, 'Esta pessoa já tem acesso. Para trocar a senha dela, use "Esqueci minha senha" na tela de entrada do app dela.');
+        }
+        // Cria a conta numa instância separada, para não desconectar quem está usando o app.
+        const nome = `aux-${novoId()}`;
+        const appAux = initializeApp(firebaseConfig, nome);
+        try {
+            const authAux = getAuth(appAux);
+            if (usarEmulador) connectAuthEmulator(authAux, 'http://127.0.0.1:9099', { disableWarnings: true });
+            const email = String(dados.email || alvo?.email || '').trim().toLowerCase();
+            const cred = await createUserWithEmailAndPassword(authAux, email, dados.password);
+            const uid = cred.user.uid;
+            const papel = PAPEIS.includes(dados.papel || alvo?.papel) ? dados.papel || alvo?.papel : 'funcionario';
+            const lote = writeBatch(db);
+            lote.set(doc(db, 'empresas', estado.empresa, 'membros', uid), { papel, ativo: true, email, usuario: alvo?.id || uid });
+            lote.set(doc(db, 'usuarios', uid), { empresa: estado.empresa });
+            await lote.commit();
+            await signOut(authAux).catch(() => {});
+            if (op === 'create') return { id: uid, uid };
+            await interno.salvar('users', { ...alvo, uid, _pendente: true });
+            dados.uid = uid;
+            return { id, uid };
+        } finally {
+            deleteApp(appAux).catch(() => {});
+        }
     } catch (err) {
-        if (err?.status === 404 && op !== 'create') return null;
-        const msg = err?.response?.data && Object.values(err.response.data)[0]?.message;
-        throw new ClientResponseError(err?.status || 400, msg || err?.message || 'O site recusou a alteração.', err?.response?.data || {});
+        if (err instanceof ClientResponseError) throw err;
+        throw new ClientResponseError(400, traduzirErroAuth(err));
     }
-    return null;
 }

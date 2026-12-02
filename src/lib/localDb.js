@@ -31,7 +31,7 @@ const CASCATA = {
 };
 
 // Coleções enviadas ao site quando a sincronização está ativa
-export const SINCRONIZADAS = ['empresas', 'clientes', 'itens', 'regras_preco', 'orcamentos', 'orcamento_categorias', 'notificacoes', 'logs'];
+export const SINCRONIZADAS = ['empresas', 'users', 'clientes', 'itens', 'regras_preco', 'orcamentos', 'orcamento_categorias', 'notificacoes', 'logs'];
 
 export const COLECOES = [
     'empresas',
@@ -483,6 +483,7 @@ class ColecaoLocal {
             await this._validarUsuario({ ...d, password: dados.password, passwordConfirm: dados.passwordConfirm });
             const remoto = await this.client.ganchoUsuarios?.('create', null, dados);
             idRemoto = remoto?.id || null;
+            if (remoto?.uid) d.uid = remoto.uid;
             await this._validarUsuario(Object.assign(d, { password: dados.password, passwordConfirm: dados.passwordConfirm }));
             if (!d._senha) throw new ClientResponseError(400, 'Failed to create record.', { password: { code: 'validation_required', message: 'Informe a senha.' } });
         }
@@ -506,7 +507,8 @@ class ColecaoLocal {
                 const h = await hashSenha(dados.oldPassword, atual._sal);
                 if (h !== atual._senha) throw new ClientResponseError(400, 'Failed to update record.', { oldPassword: { code: 'validation_invalid_old_password', message: 'Senha atual incorreta.' } });
             }
-            await this.client.ganchoUsuarios?.('update', id, dados);
+            const remoto = await this.client.ganchoUsuarios?.('update', id, dados);
+            if (remoto?.uid) d.uid = remoto.uid;
             await this._validarUsuario(Object.assign(d, { password: dados.password, passwordConfirm: dados.passwordConfirm }), id);
         }
         const rec = { ...atual, ...d, id, created: atual.created, updated: agora() };

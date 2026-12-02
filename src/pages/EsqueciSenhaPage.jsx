@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Droplets, Loader2 } from 'lucide-react';
 import pb from '@/lib/pocketbaseClient';
 import { usuarioPorEmail } from '@/lib/localDb';
+import { enviarEmailNovaSenha, syncAtiva } from '@/lib/sync';
 import { Botao, Campo, Entrada, Erro } from '@/components/painel/Ui';
 
 const normalizar = (s) =>
@@ -30,6 +31,18 @@ const EsqueciSenhaPage = () => {
     const [confirmar, setConfirmar] = useState('');
     const [carregando, setCarregando] = useState(false);
     const [erro, setErro] = useState('');
+
+    const [linkEnviado, setLinkEnviado] = useState(false);
+    const pedirLink = async () => {
+        setErro('');
+        if (!email.trim()) { setErro('Digite o seu e-mail de acesso primeiro.'); return; }
+        try {
+            await enviarEmailNovaSenha(email);
+            setLinkEnviado(true);
+        } catch (_) {
+            setErro('Não foi possível enviar o link. Verifique a internet e o e-mail digitado.');
+        }
+    };
 
     const enviar = async (e) => {
         e.preventDefault();
@@ -78,6 +91,18 @@ const EsqueciSenhaPage = () => {
                         Confirme o seu e-mail de acesso e o nome da empresa cadastrada neste aparelho e escolha uma nova senha.
                     </p>
 
+                    {syncAtiva() && (
+                        <div className="mt-4 rounded-lg border border-border bg-muted/40 p-4 text-sm">
+                            {linkEnviado ? (
+                                <p>Enviamos um link para <strong>{email}</strong>. Crie a nova senha por ele e depois entre no app com internet.</p>
+                            ) : (
+                                <>
+                                    <p className="text-muted-foreground">Com internet, você pode receber um link por e-mail para criar uma nova senha (vale em todos os aparelhos).</p>
+                                    <Botao variante="secundario" className="mt-3" onClick={pedirLink}>Enviar link para o meu e-mail</Botao>
+                                </>
+                            )}
+                        </div>
+                    )}
                     <form onSubmit={enviar} className="mt-6 space-y-5">
                         <Erro mensagem={erro} />
                         <Campo rotulo="E-mail de acesso">

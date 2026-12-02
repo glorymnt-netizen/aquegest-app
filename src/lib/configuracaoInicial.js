@@ -1,7 +1,6 @@
 import PocketBase from 'pocketbase';
 import pb from '@/lib/pocketbaseClient';
 import { hashSenha, mesclarRegistros, novoId } from '@/lib/localDb';
-import { URL_SITE, ativarSessao, deRemoto, sincronizar } from '@/lib/sync';
 
 // Catálogo padrão copiado para a empresa na primeira configuração
 // (mesmo conteúdo do "Catálogo Mestre" do site).
@@ -92,7 +91,7 @@ export async function configurarDoZero({ nomeEmpresa, nomeUsuario, email, senha,
 // ------------------------------------------------------------------
 // Importação dos dados do site online (feita uma única vez, com internet)
 
-export const URL_SITE_PADRAO = URL_SITE;
+export const URL_SITE_PADRAO = 'https://aquegest.com/hcgi/platform';
 
 const limparRegistro = (r) => {
     const c = { ...r };
@@ -151,7 +150,18 @@ export async function importarDoSite({ remoto, empresaId, email, senha, aoProgre
     await mesclarRegistros('clientes', clientes.map(limparRegistro));
     await mesclarRegistros('itens', itens.map(limparRegistro));
     await mesclarRegistros('regras_preco', regras.map(limparRegistro));
-    await mesclarRegistros('orcamentos', orcamentos.map((o) => deRemoto('orcamentos', o)));
+    await mesclarRegistros(
+        'orcamentos',
+        orcamentos.map((o) => {
+            const c = limparRegistro(o);
+            if (Array.isArray(c.snapshot?.fotos)) {
+                c.fotos = c.snapshot.fotos;
+                c.snapshot = { ...c.snapshot };
+                delete c.snapshot.fotos;
+            }
+            return c;
+        }),
+    );
     await mesclarRegistros('orcamento_categorias', categorias.map(limparRegistro));
     await mesclarRegistros('notificacoes', notificacoes.map(limparRegistro));
     await mesclarRegistros('logs', logs.map(limparRegistro));
@@ -178,10 +188,8 @@ export async function importarDoSite({ remoto, empresaId, email, senha, aoProgre
     };
     await mesclarRegistros('users', [...listaUsuarios, meu]);
 
-    // Mantém a conexão com o site para sincronizar daqui em diante.
-    ativarSessao(remoto.authStore.token, remoto.authStore.record, empresaId);
+    remoto.authStore.clear();
     await pb.collection('users').authWithPassword(emailEu, senha);
-    sincronizar();
 
     return {
         clientes: clientes.length,

@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { CheckCircle2, Eye, EyeOff, History, LogOut, Mail, ShieldCheck } from 'lucide-react';
 import pb from '@/lib/pocketbaseClient';
-import { remoto, syncAtiva } from '@/lib/sync';
 import { useAuth } from '@/contexts/AuthContext';
 import AppShell from '@/components/AppShell';
 import { AreaTexto, Botao, Campo, Cartao, Entrada, Erro, Esqueleto, TituloPagina } from '@/components/painel/Ui';
@@ -88,6 +87,8 @@ const SegurancaPage = () => {
             const msg = err?.response?.message || '';
             if (err.status === 400 && msg.includes('credentials')) {
                 setErroSenha('Senha atual incorreta. Verifique e tente novamente.');
+            } else if (err?.status === 0 || (err?.message && !err?.response?.message?.startsWith('Failed'))) {
+                setErroSenha(err.message);
             } else {
                 setErroSenha('Não foi possível alterar a senha. Tente novamente.');
             }
@@ -108,19 +109,18 @@ const SegurancaPage = () => {
         setSalvandoEmail(true);
         try {
             await pb.collection('users').authWithPassword(user.email, senhaEmail);
-            if (syncAtiva()) {
-                // Com o site conectado, a troca de e-mail é confirmada por um link enviado ao novo endereço.
-                await remoto.collection('users').requestEmailChange(novoEmail.trim().toLowerCase());
-                setAvisoEmail('Enviamos um link de confirmação para o novo e-mail. A troca vale depois que você clicar nele.');
-            } else {
-                await pb.collection('users').update(user.id, { email: novoEmail.trim().toLowerCase() });
-                setAvisoEmail('E-mail de acesso alterado. Use o novo e-mail na próxima vez que entrar.');
+            if (user?.uid) {
+                throw Object.assign(new Error('sync'), { status: 409 });
             }
+            await pb.collection('users').update(user.id, { email: novoEmail.trim().toLowerCase() });
+            setAvisoEmail('E-mail de acesso alterado. Use o novo e-mail na próxima vez que entrar.');
             setSalvoEmail(true);
             setSenhaEmail('');
             setTimeout(() => setSalvoEmail(false), 8000);
         } catch (err) {
-            if (err.status === 400) {
+            if (err.status === 409) {
+                setErroEmail('Com a sincronização ligada, o e-mail de acesso não pode ser trocado por aqui. Peça ao administrador para cadastrar um novo acesso.');
+            } else if (err.status === 400) {
                 setErroEmail('Senha incorreta ou e-mail já em uso.');
             } else {
                 setErroEmail('Não foi possível solicitar a alteração de e-mail.');

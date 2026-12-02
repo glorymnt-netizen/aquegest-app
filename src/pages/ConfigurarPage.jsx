@@ -1,12 +1,13 @@
 import React, { useRef, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { useNavigate } from 'react-router-dom';
-import { CloudDownload, Droplets, FileUp, Loader2, Sparkles } from 'lucide-react';
+import { CloudDownload, Droplets, FileUp, Loader2, Smartphone, Sparkles } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Botao, Campo, Entrada, Erro, Selecao } from '@/components/painel/Ui';
 import { configurarDoZero, conectarSite, importarDoSite } from '@/lib/configuracaoInicial';
 import { substituirTudo } from '@/lib/localDb';
 import pb from '@/lib/pocketbaseClient';
+import { SINCRONIZACAO_DISPONIVEL, entrarEmNovoAparelho } from '@/lib/sync';
 
 const validarSenha = (s) => {
     if (s.length < 8) return 'A senha deve possuir no mínimo 8 caracteres.';
@@ -125,6 +126,45 @@ export const ImportarSiteForm = ({ onConcluido, textoBotao = 'Trazer meus dados'
     );
 };
 
+const EntrarContaForm = ({ onConcluido, onVoltar }) => {
+    const [email, setEmail] = useState('');
+    const [senha, setSenha] = useState('');
+    const [erro, setErro] = useState('');
+    const [progresso, setProgresso] = useState('');
+    const [ocupado, setOcupado] = useState(false);
+
+    const enviar = async (e) => {
+        e.preventDefault();
+        setErro('');
+        if (!navigator.onLine) { setErro('Para entrar pela primeira vez neste aparelho é preciso internet.'); return; }
+        setOcupado(true);
+        try {
+            await entrarEmNovoAparelho(email, senha, setProgresso);
+            await onConcluido();
+        } catch (err) {
+            setErro(err?.message || 'Não foi possível entrar.');
+        } finally {
+            setOcupado(false);
+            setProgresso('');
+        }
+    };
+
+    return (
+        <form onSubmit={enviar} className="space-y-4 rounded-2xl border border-border bg-card p-6 shadow-sm">
+            <h2 className="font-display text-lg font-semibold">Entrar com a conta da empresa</h2>
+            <p className="text-sm text-muted-foreground">Use o e-mail e a senha que o administrador cadastrou para você.</p>
+            <Erro mensagem={erro} />
+            <Campo rotulo="E-mail"><Entrada type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></Campo>
+            <Campo rotulo="Senha"><Entrada type="password" required value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete="current-password" /></Campo>
+            <Botao type="submit" disabled={ocupado} className="w-full">
+                {ocupado && <Loader2 className="h-4 w-4 animate-spin" />}
+                {ocupado ? progresso || 'Entrando...' : 'Entrar e baixar os dados'}
+            </Botao>
+            <button type="button" onClick={onVoltar} className="w-full text-center text-sm text-muted-foreground hover:text-foreground">Voltar</button>
+        </form>
+    );
+};
+
 const ConfigurarPage = () => {
     const navigate = useNavigate();
     const { recarregarEmpresa } = useAuth();
@@ -198,6 +238,9 @@ const ConfigurarPage = () => {
 
                 {!modo && (
                     <div className="space-y-3">
+                        {SINCRONIZACAO_DISPONIVEL && (
+                            <Opcao icone={Smartphone} titulo="Entrar com a conta da empresa" descricao="Para funcionários e aparelhos novos: baixa os dados da empresa e mantém tudo sincronizado." onClick={() => setModo('conta')} />
+                        )}
                         <Opcao icone={CloudDownload} titulo="Trazer meus dados do site" descricao="Copia clientes, orçamentos, produtos e funcionários do aquegest.com para este aparelho." onClick={() => setModo('site')} />
                         <Opcao icone={FileUp} titulo="Restaurar um backup" descricao="Use um arquivo de backup salvo pelo próprio app (por exemplo, de outro aparelho)." onClick={() => arquivoRef.current?.click()} />
                         <Opcao icone={Sparkles} titulo="Começar do zero" descricao="Cria a sua empresa e o seu acesso. Já vem com um catálogo básico de produtos e serviços." onClick={() => setModo('zero')} />
@@ -205,6 +248,8 @@ const ConfigurarPage = () => {
                         {ocupado && <p className="flex items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Restaurando...</p>}
                     </div>
                 )}
+
+                {modo === 'conta' && <EntrarContaForm onConcluido={entrar} onVoltar={() => setModo('')} />}
 
                 {modo === 'site' && (
                     <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
