@@ -219,7 +219,7 @@ const FuncionariosPage = () => {
                             <td className="px-4 py-3 text-muted-foreground">{dataBR(u.created)}</td>
                             <td className="px-4 py-3">
                                 {podeEditar && (
-                                    <button type="button" onClick={() => setForm({ ...u, permissoes: u.permissoes || {} })} title="Editar" className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-primary">
+                                    <button type="button" onClick={() => setForm({ ...u, papel: PAPEIS.some((p) => p.valor === u.papel) ? u.papel : 'funcionario', permissoes: u.permissoes || {} })} title="Editar" className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-primary">
                                         <Pencil className="h-4 w-4" />
                                     </button>
                                 )}
