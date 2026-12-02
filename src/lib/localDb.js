@@ -532,6 +532,17 @@ class ColecaoLocal {
         const u = [...colecao('users').values()].find((x) => x.email === e);
         const ok = u && u._senha && (await hashSenha(senha, u._sal)) === u._senha;
         if (!ok) throw new ClientResponseError(400, 'Failed to authenticate.');
+        // No app offline não existe superadministrador, e toda empresa precisa de pelo menos
+        // um administrador no aparelho: se não houver, quem entra passa a ser o administrador.
+        const gestores = [...colecao('users').values()].filter(
+            (x) => x.empresa === u.empresa && ['admin', 'gerente'].includes(x.papel) && x.ativo !== false,
+        );
+        if (u.papel === 'superadmin' || (!gestores.length && u.papel !== 'admin')) {
+            const promovido = { ...u, papel: 'admin', ativo: true, updated: agora() };
+            colecao('users').set(u.id, promovido);
+            await gravar('users', promovido);
+            return this.authWithPassword(email, senha);
+        }
         const record = publico('users', u);
         const token = `local.${novoId()}`;
         this.client.authStore.save(token, record);

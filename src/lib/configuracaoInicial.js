@@ -159,14 +159,18 @@ export async function importarDoSite({ remoto, empresaId, email, senha, aoProgre
     // os demais funcionários recebem uma nova senha definida pelo administrador depois.
     const eu = remoto.authStore.record;
     const emailEu = (email || eu?.email || '').trim().toLowerCase();
-    const listaUsuarios = usuarios.filter((u) => u.email?.toLowerCase() !== emailEu).map((u) => ({ ...limparRegistro(u), email: (u.email || '').toLowerCase() }));
+    const listaUsuarios = usuarios
+        .filter((u) => u.email?.toLowerCase() !== emailEu)
+        .map((u) => ({ ...limparRegistro(u), email: (u.email || '').toLowerCase(), papel: u.papel === 'superadmin' ? 'admin' : u.papel }));
     const sal = novoId();
     const meu = {
         ...limparRegistro(eu || {}),
         id: eu?.id || novoId(),
         email: emailEu,
         empresa: empresaId,
-        papel: eu?.papel === 'superadmin' || !eu?.papel ? 'admin' : eu.papel,
+        // quem traz os dados para o aparelho é o dono dele: sempre administrador
+        papel: 'admin',
+        permissoes: null,
         ativo: true,
         troca_senha: false,
         _sal: sal,
