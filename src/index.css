@@ -1,0 +1,116 @@
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  font-family: "Inter", system-ui, sans-serif;
+  overflow-x: clip;
+}
+
+h1, h2, h3, h4, .font-display {
+  font-family: "Sora", "Inter", sans-serif;
+}
+
+.font-num {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  :root {
+    --background: 200 30% 97%;
+    --foreground: 202 45% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 202 45% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 202 45% 12%;
+    --primary: 190 85% 27%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 197 30% 92%;
+    --secondary-foreground: 202 45% 16%;
+    --muted: 200 25% 94%;
+    --muted-foreground: 202 15% 42%;
+    --accent: 36 94% 50%;
+    --accent-foreground: 30 60% 12%;
+    --destructive: 0 72% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 200 20% 87%;
+    --input: 200 20% 87%;
+    --ring: 190 85% 27%;
+    --radius: 0.75rem;
+    --sidebar-background: 202 55% 11%;
+    --sidebar-foreground: 197 30% 88%;
+    --sidebar-primary: 190 85% 40%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 202 45% 18%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 202 40% 20%;
+    --sidebar-ring: 190 85% 40%;
+  }
+  .dark {
+    --background: 202 45% 8%;
+    --foreground: 197 25% 94%;
+    --card: 202 42% 11%;
+    --card-foreground: 197 25% 94%;
+    --popover: 202 42% 11%;
+    --popover-foreground: 197 25% 94%;
+    --primary: 187 75% 45%;
+    --primary-foreground: 202 45% 8%;
+    --secondary: 202 30% 18%;
+    --secondary-foreground: 197 25% 94%;
+    --muted: 202 30% 16%;
+    --muted-foreground: 200 15% 65%;
+    --accent: 36 94% 55%;
+    --accent-foreground: 30 60% 12%;
+    --destructive: 0 62% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 202 30% 20%;
+    --input: 202 30% 20%;
+    --ring: 187 75% 45%;
+    --sidebar-background: 202 50% 9%;
+    --sidebar-foreground: 197 25% 88%;
+    --sidebar-primary: 187 75% 45%;
+    --sidebar-primary-foreground: 202 45% 8%;
+    --sidebar-accent: 202 35% 16%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 202 30% 18%;
+    --sidebar-ring: 187 75% 45%;
+  }
+}
+
+.grade-agua {
+  background-image: radial-gradient(hsl(var(--primary) / 0.13) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+@media print {
+  .no-print { display: none !important; }
+  .print-area { box-shadow: none !important; margin: 0 !important; padding: 0 !important; max-width: 100% !important; }
+  body { background: #fff !important; }
+  @page {
+    margin: 18mm 15mm 22mm 15mm;
+    size: A4;
+  }
+  @page :left { margin-left: 18mm; }
+  @page :right { margin-right: 18mm; }
+}
+
+/* Contador de páginas via CSS (funciona no Chrome/Edge) */
+@media print {
+  body::after {
+    content: '';
+  }
+  .pagina-contador {
+    position: running(footer);
+    text-align: center;
+    font-size: 9px;
+    color: #aaa;
+  }
+  @page {
+    @bottom-center {
+      content: "Página " counter(page) " de " counter(pages);
+      font-size: 9px;
+      color: #aaa;
+    }
+  }
+}

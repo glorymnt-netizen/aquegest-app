@@ -1,0 +1,272 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Helmet } from 'react-helmet';
+import { Check, Plus, Trash2 } from 'lucide-react';
+import pb from '@/lib/pocketbaseClient';
+import { useAuth } from '@/contexts/AuthContext';
+import { SemPermissao } from '@/components/painel/Ui';
+import AppShell from '@/components/AppShell';
+import { AreaTexto, Botao, Campo, Cartao, Entrada, Erro, Esqueleto, Selecao, TituloPagina } from '@/components/painel/Ui';
+import { registrarLog } from '@/lib/orcamentos';
+
+const ABAS = [
+    { chave: 'dados', rotulo: 'Dados da empresa' },
+    { chave: 'visual', rotulo: 'Identidade e PDF' },
+    { chave: 'precos', rotulo: 'Regras de preço' },
+];
+
+const ConfiguracoesPage = () => {
+    const { empresa, user, recarregarEmpresa, temPermissao } = useAuth();
+    const empresaId = empresa?.id || user?.empresa || null;
+    const podeVisualizar = temPermissao('configuracoes.visualizar');
+    const [aba, setAba] = useState('dados');
+    const [form, setForm] = useState(null);
+    const [regras, setRegras] = useState(null);
+    const [erro, setErro] = useState('');
+    const [salvo, setSalvo] = useState(false);
+    const [salvando, setSalvando] = useState(false);
+
+    const carregar = useCallback(async () => {
+        if (!empresaId) return;
+        setForm({ ...empresa });
+        try {
+            const r = await pb.collection('regras_preco').getFirstListItem(`empresa = "${empresaId}"`);
+            setRegras({ ...r, faixas: Array.isArray(r.faixas) ? r.faixas : [] });
+        } catch (_) {
+            setRegras({ empresa: empresaId, valor_metro: 0, valor_fixo: 0, valor_km: 0, materiais: 0, mao_obra: 0, desconto_padrao: 0, imposto_padrao: 0, margem: 0, faixas: [] });
+        }
+    }, [empresa]);
+
+    useEffect(() => {
+        carregar();
+    }, [carregar]);
+
+    const campo = (chave) => ({
+        value: form?.[chave] ?? '',
+        onChange: (e) => setForm((f) => ({ ...f, [chave]: e.target.value })),
+    });
+
+    const campoRegra = (chave) => ({
+        value: regras?.[chave] ?? '',
+        onChange: (e) => setRegras((r) => ({ ...r, [chave]: e.target.value })),
+    });
+
+    const salvarEmpresa = async (e) => {
+        e.preventDefault();
+        setSalvando(true);
+        setErro('');
+        setSalvo(false);
+        try {
+            const campos = ['nome','cnpj','responsavel','email','telefone','whatsapp','site','endereco','cidade','estado','redes_sociais','dados_bancarios','pix','cor_primaria','cor_secundaria','logo_url','rodape_pdf','garantias','termos','modelo_pdf'];
+            const dados = {};
+            campos.forEach((c) => { dados[c] = form[c] ?? ''; });
+            await pb.collection('empresas').update(empresaId, dados);
+            await registrarLog(empresaId, 'configuracoes_atualizadas', 'Dados da empresa alterados');
+            await recarregarEmpresa();
+            setSalvo(true);
+        } catch (_) {
+            setErro('Não foi possível salvar as configurações. Verifique suas permissões.');
+        } finally {
+            setSalvando(false);
+        }
+    };
+
+    const salvarRegras = async (e) => {
+        e.preventDefault();
+        setSalvando(true);
+        setErro('');
+        setSalvo(false);
+        try {
+            const dados = {
+                empresa: empresaId,
+                valor_metro: Number(regras.valor_metro || 0),
+                valor_fixo: Number(regras.valor_fixo || 0),
+                valor_km: Number(regras.valor_km || 0),
+                materiais: Number(regras.materiais || 0),
+                mao_obra: Number(regras.mao_obra || 0),
+                desconto_padrao: Number(regras.desconto_padrao || 0),
+                imposto_padrao: Number(regras.imposto_padrao || 0),
+                margem: Number(regras.margem || 0),
+                faixas: (regras.faixas || []).map((f) => ({ de: Number(f.de || 0), ate: Number(f.ate || 0), valor: Number(f.valor || 0) })),
+            };
+            if (regras.id) await pb.collection('regras_preco').update(regras.id, dados);
+            else {
+                const criado = await pb.collection('regras_preco').create(dados);
+                setRegras({ ...criado, faixas: criado.faixas || [] });
+            }
+            await registrarLog(empresaId, 'regras_preco_atualizadas', 'Regras de preço alteradas');
+            setSalvo(true);
+        } catch (_) {
+            setErro('Não foi possível salvar as regras de preço.');
+        } finally {
+            setSalvando(false);
+        }
+    };
+
+    if (!empresa || !form) {
+        return (
+            <AppShell>
+                <TituloPagina titulo="Configurações" />
+                <Esqueleto linhas={8} />
+            </AppShell>
+        );
+    }
+
+    if (!podeVisualizar) return (<AppShell><TituloPagina titulo="Configurações" /><SemPermissao /></AppShell>);
+    return (
+        <AppShell>
+            <Helmet>
+                <title>Configurações da empresa | AquaGest</title>
+                <meta name="description" content="Configure logomarca, dados cadastrais, cores, garantias, termos comerciais e regras de preço da empresa." />
+            </Helmet>
+
+            <TituloPagina titulo="Configurações" descricao="Dados que aparecem nos orçamentos, no PDF e no portal do cliente." />
+            <Erro mensagem={erro} />
+            {salvo && (
+                <div className="mb-4 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                    <Check className="h-4 w-4" /> Alterações salvas com sucesso.
+                </div>
+            )}
+
+            <div className="mb-6 flex flex-wrap gap-2 border-b border-border">
+                {ABAS.map((a) => (
+                    <button
+                        key={a.chave}
+                        type="button"
+                        onClick={() => setAba(a.chave)}
+                        className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${aba === a.chave ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+                    >
+                        {a.rotulo}
+                    </button>
+                ))}
+            </div>
+
+            {aba === 'dados' && (
+                <Cartao>
+                    <form onSubmit={salvarEmpresa} className="grid gap-4 sm:grid-cols-2">
+                        <Campo rotulo="Nome da empresa" className="sm:col-span-2"><Entrada required {...campo('nome')} /></Campo>
+                        <Campo rotulo="CNPJ"><Entrada {...campo('cnpj')} /></Campo>
+                        <Campo rotulo="Responsável"><Entrada {...campo('responsavel')} /></Campo>
+                        <Campo rotulo="Telefone"><Entrada {...campo('telefone')} /></Campo>
+                        <Campo rotulo="WhatsApp" dica="Números com DDI e DDD"><Entrada {...campo('whatsapp')} /></Campo>
+                        <Campo rotulo="E-mail"><Entrada type="email" {...campo('email')} /></Campo>
+                        <Campo rotulo="Site"><Entrada {...campo('site')} /></Campo>
+                        <Campo rotulo="Endereço" className="sm:col-span-2"><Entrada {...campo('endereco')} /></Campo>
+                        <Campo rotulo="Cidade"><Entrada {...campo('cidade')} /></Campo>
+                        <Campo rotulo="Estado"><Entrada maxLength={2} {...campo('estado')} /></Campo>
+                        <Campo rotulo="Redes sociais" className="sm:col-span-2"><Entrada {...campo('redes_sociais')} placeholder="@instagram · facebook.com/..." /></Campo>
+                        <Campo rotulo="Dados bancários" className="sm:col-span-2"><AreaTexto {...campo('dados_bancarios')} /></Campo>
+                        <Campo rotulo="Chave Pix" className="sm:col-span-2"><Entrada {...campo('pix')} /></Campo>
+                        <div className="flex justify-end sm:col-span-2">
+                            <Botao type="submit" disabled={salvando}>{salvando ? 'Salvando...' : 'Salvar dados'}</Botao>
+                        </div>
+                    </form>
+                </Cartao>
+            )}
+
+            {aba === 'visual' && (
+                <Cartao>
+                    <form onSubmit={salvarEmpresa} className="grid gap-4 sm:grid-cols-2">
+                        <Campo rotulo="URL da logomarca" className="sm:col-span-2" dica="Utilizada no painel, no PDF e no portal do cliente">
+                            <Entrada {...campo('logo_url')} placeholder="https://" />
+                        </Campo>
+                        {form.logo_url && (
+                            <div className="sm:col-span-2">
+                                <img src={form.logo_url} alt="Logomarca da empresa" className="h-16 rounded-lg border border-border bg-white object-contain p-2" />
+                            </div>
+                        )}
+                        <Campo rotulo="Cor principal">
+                            <div className="flex gap-2">
+                                <input type="color" value={form.cor_primaria || '#0E7490'} onChange={(e) => setForm((f) => ({ ...f, cor_primaria: e.target.value }))} className="h-11 w-14 rounded-lg border border-input bg-background" />
+                                <Entrada {...campo('cor_primaria')} />
+                            </div>
+                        </Campo>
+                        <Campo rotulo="Cor secundária">
+                            <div className="flex gap-2">
+                                <input type="color" value={form.cor_secundaria || '#F59E0B'} onChange={(e) => setForm((f) => ({ ...f, cor_secundaria: e.target.value }))} className="h-11 w-14 rounded-lg border border-input bg-background" />
+                                <Entrada {...campo('cor_secundaria')} />
+                            </div>
+                        </Campo>
+                        <Campo rotulo="Modelo de PDF padrão" className="sm:col-span-2">
+                            <div className="grid gap-3 mt-1 sm:grid-cols-2 lg:grid-cols-4">
+                                {[
+                                    { chave: 'moderno', rotulo: 'Moderno', desc: 'Cores da empresa, gradiente no cabeçalho' },
+                                    { chave: 'classico', rotulo: 'Clássico', desc: 'Formal, bordas, espaço para assinatura' },
+                                    { chave: 'minimalista', rotulo: 'Minimalista', desc: 'Branco, leve, baixo consumo de tinta' },
+                                    { chave: 'tecnico_profissional', rotulo: 'Técnico Profissional', desc: 'Dados técnicos do poço e itens por categoria' },
+                                ].map((m) => (
+                                    <button
+                                        key={m.chave}
+                                        type="button"
+                                        onClick={() => setForm((f) => ({ ...f, modelo_pdf: m.chave }))}
+                                        className={`rounded-lg border-2 p-3 text-left transition-all ${form?.modelo_pdf === m.chave ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/40'}`}
+                                    >
+                                        <div className={`h-8 rounded mb-2 ${m.chave === 'moderno' ? 'bg-gradient-to-r from-primary to-accent' : m.chave === 'classico' ? 'border-t-4 border-primary bg-secondary' : m.chave === 'tecnico_profissional' ? 'border-b-4 border-primary bg-secondary' : 'border border-border bg-white'}`} />
+                                        <p className="text-sm font-medium">{m.rotulo}</p>
+                                        <p className="text-xs text-muted-foreground leading-snug mt-0.5">{m.desc}</p>
+                                    </button>
+                                ))}
+                            </div>
+                        </Campo>
+                        <Campo rotulo="Rodapé do PDF"><Entrada {...campo('rodape_pdf')} /></Campo>
+                        <Campo rotulo="Garantias" className="sm:col-span-2"><AreaTexto {...campo('garantias')} /></Campo>
+                        <Campo rotulo="Termos comerciais" className="sm:col-span-2"><AreaTexto {...campo('termos')} /></Campo>
+                        <div className="flex justify-end sm:col-span-2">
+                            <Botao type="submit" disabled={salvando}>{salvando ? 'Salvando...' : 'Salvar identidade'}</Botao>
+                        </div>
+                    </form>
+                </Cartao>
+            )}
+
+            {aba === 'precos' && regras && (
+                <Cartao>
+                    <form onSubmit={salvarRegras} className="grid gap-4 sm:grid-cols-3">
+                        <Campo rotulo="Valor por metro (R$)"><Entrada type="number" step="0.01" {...campoRegra('valor_metro')} /></Campo>
+                        <Campo rotulo="Valor fixo / mobilização (R$)"><Entrada type="number" step="0.01" {...campoRegra('valor_fixo')} /></Campo>
+                        <Campo rotulo="Deslocamento por km (R$)"><Entrada type="number" step="0.01" {...campoRegra('valor_km')} /></Campo>
+                        <Campo rotulo="Materiais adicionais (R$)"><Entrada type="number" step="0.01" {...campoRegra('materiais')} /></Campo>
+                        <Campo rotulo="Mão de obra (R$)"><Entrada type="number" step="0.01" {...campoRegra('mao_obra')} /></Campo>
+                        <Campo rotulo="Margem operacional (%)"><Entrada type="number" step="0.01" {...campoRegra('margem')} /></Campo>
+                        <Campo rotulo="Desconto padrão (%)"><Entrada type="number" step="0.01" {...campoRegra('desconto_padrao')} /></Campo>
+                        <Campo rotulo="Imposto padrão (%)"><Entrada type="number" step="0.01" {...campoRegra('imposto_padrao')} /></Campo>
+
+                        <div className="sm:col-span-3">
+                            <div className="mb-2 flex items-center justify-between">
+                                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Faixas de profundidade</p>
+                                <Botao variante="secundario" onClick={() => setRegras((r) => ({ ...r, faixas: [...(r.faixas || []), { de: 0, ate: 0, valor: 0 }] }))}>
+                                    <Plus className="h-4 w-4" /> Adicionar faixa
+                                </Botao>
+                            </div>
+                            <div className="space-y-2">
+                                {(regras.faixas || []).length === 0 && (
+                                    <p className="text-sm text-muted-foreground">Sem faixas: o valor por metro será aplicado a qualquer profundidade.</p>
+                                )}
+                                {(regras.faixas || []).map((f, i) => (
+                                    <div key={i} className="grid grid-cols-2 items-end gap-2 rounded-lg border border-border p-3 sm:grid-cols-4">
+                                        <Campo rotulo="De (m)">
+                                            <Entrada type="number" value={f.de} onChange={(e) => setRegras((r) => { const fx = [...r.faixas]; fx[i] = { ...fx[i], de: e.target.value }; return { ...r, faixas: fx }; })} />
+                                        </Campo>
+                                        <Campo rotulo="Até (m)">
+                                            <Entrada type="number" value={f.ate} onChange={(e) => setRegras((r) => { const fx = [...r.faixas]; fx[i] = { ...fx[i], ate: e.target.value }; return { ...r, faixas: fx }; })} />
+                                        </Campo>
+                                        <Campo rotulo="R$ / metro">
+                                            <Entrada type="number" step="0.01" value={f.valor} onChange={(e) => setRegras((r) => { const fx = [...r.faixas]; fx[i] = { ...fx[i], valor: e.target.value }; return { ...r, faixas: fx }; })} />
+                                        </Campo>
+                                        <Botao variante="secundario" onClick={() => setRegras((r) => ({ ...r, faixas: r.faixas.filter((_, j) => j !== i) }))}>
+                                            <Trash2 className="h-4 w-4" /> Remover
+                                        </Botao>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="flex justify-end sm:col-span-3">
+                            <Botao type="submit" disabled={salvando}>{salvando ? 'Salvando...' : 'Salvar regras'}</Botao>
+                        </div>
+                    </form>
+                </Cartao>
+            )}
+        </AppShell>
+    );
+};
+
+export default ConfiguracoesPage;

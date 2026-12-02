@@ -1,0 +1,6 @@
+{
+  "appId": "com.aquegest.app",
+  "appName": "AquaGest",
+  "webDir": "dist",
+  "android": { "allowMixedContent": false }
+}
