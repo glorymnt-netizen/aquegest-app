@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { CheckCircle2, Eye, EyeOff, History, LogOut, Mail, ShieldCheck } from 'lucide-react';
 import pb from '@/lib/pocketbaseClient';
+import { remoto, syncAtiva } from '@/lib/sync';
 import { useAuth } from '@/contexts/AuthContext';
 import AppShell from '@/components/AppShell';
 import { AreaTexto, Botao, Campo, Cartao, Entrada, Erro, Esqueleto, TituloPagina } from '@/components/painel/Ui';
@@ -42,6 +43,7 @@ const SegurancaPage = () => {
     const [senhaEmail, setSenhaEmail] = useState('');
     const [erroEmail, setErroEmail] = useState('');
     const [salvoEmail, setSalvoEmail] = useState(false);
+    const [avisoEmail, setAvisoEmail] = useState('');
     const [salvandoEmail, setSalvandoEmail] = useState(false);
 
     const [historico, setHistorico] = useState([]);
@@ -106,7 +108,14 @@ const SegurancaPage = () => {
         setSalvandoEmail(true);
         try {
             await pb.collection('users').authWithPassword(user.email, senhaEmail);
-            await pb.collection('users').update(user.id, { email: novoEmail.trim().toLowerCase() });
+            if (syncAtiva()) {
+                // Com o site conectado, a troca de e-mail é confirmada por um link enviado ao novo endereço.
+                await remoto.collection('users').requestEmailChange(novoEmail.trim().toLowerCase());
+                setAvisoEmail('Enviamos um link de confirmação para o novo e-mail. A troca vale depois que você clicar nele.');
+            } else {
+                await pb.collection('users').update(user.id, { email: novoEmail.trim().toLowerCase() });
+                setAvisoEmail('E-mail de acesso alterado. Use o novo e-mail na próxima vez que entrar.');
+            }
             setSalvoEmail(true);
             setSenhaEmail('');
             setTimeout(() => setSalvoEmail(false), 8000);
@@ -231,7 +240,7 @@ const SegurancaPage = () => {
 
                         {salvoEmail && (
                             <div className="mb-4 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                                <CheckCircle2 className="h-4 w-4" /> E-mail de acesso alterado. Use o novo e-mail na próxima vez que entrar.
+                                <CheckCircle2 className="h-4 w-4" /> {avisoEmail}
                             </div>
                         )}
 

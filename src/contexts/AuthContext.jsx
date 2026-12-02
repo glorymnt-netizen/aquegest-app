@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import pb from '@/lib/pocketbaseClient';
 import { temPermissao as _temPermissao } from '@/lib/permissoes';
+import { entrar } from '@/lib/sync';
 
 const AuthContext = createContext(null);
 
@@ -76,7 +77,7 @@ export const AuthProvider = ({ children }) => {
                 }
             },
             recarregarEmpresa: carregarEmpresa,
-            login: (email, password) => pb.collection('users').authWithPassword(email, password),
+            login: (email, password) => entrar(email, password),
             signup: async (email, password, extraFields = {}) => {
                 await pb.collection('users').create({ email, password, passwordConfirm: password, ...extraFields });
 

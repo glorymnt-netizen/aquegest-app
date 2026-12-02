@@ -1,6 +1,7 @@
 import PocketBase from 'pocketbase';
 import pb from '@/lib/pocketbaseClient';
 import { hashSenha, mesclarRegistros, novoId } from '@/lib/localDb';
+import { URL_SITE, ativarSessao, deRemoto, sincronizar } from '@/lib/sync';
 
 // Catálogo padrão copiado para a empresa na primeira configuração
 // (mesmo conteúdo do "Catálogo Mestre" do site).
@@ -91,7 +92,7 @@ export async function configurarDoZero({ nomeEmpresa, nomeUsuario, email, senha,
 // ------------------------------------------------------------------
 // Importação dos dados do site online (feita uma única vez, com internet)
 
-export const URL_SITE_PADRAO = 'https://aquegest.com/hcgi/platform';
+export const URL_SITE_PADRAO = URL_SITE;
 
 const limparRegistro = (r) => {
     const c = { ...r };
@@ -150,7 +151,7 @@ export async function importarDoSite({ remoto, empresaId, email, senha, aoProgre
     await mesclarRegistros('clientes', clientes.map(limparRegistro));
     await mesclarRegistros('itens', itens.map(limparRegistro));
     await mesclarRegistros('regras_preco', regras.map(limparRegistro));
-    await mesclarRegistros('orcamentos', orcamentos.map(limparRegistro));
+    await mesclarRegistros('orcamentos', orcamentos.map((o) => deRemoto('orcamentos', o)));
     await mesclarRegistros('orcamento_categorias', categorias.map(limparRegistro));
     await mesclarRegistros('notificacoes', notificacoes.map(limparRegistro));
     await mesclarRegistros('logs', logs.map(limparRegistro));
@@ -168,9 +169,8 @@ export async function importarDoSite({ remoto, empresaId, email, senha, aoProgre
         id: eu?.id || novoId(),
         email: emailEu,
         empresa: empresaId,
-        // quem traz os dados para o aparelho é o dono dele: sempre administrador
-        papel: 'admin',
-        permissoes: null,
+        // superadministrador do site ou conta sem perfil viram administrador da empresa no app
+        papel: ['admin', 'gerente', 'funcionario'].includes(eu?.papel) ? eu.papel : 'admin',
         ativo: true,
         troca_senha: false,
         _sal: sal,
@@ -178,8 +178,10 @@ export async function importarDoSite({ remoto, empresaId, email, senha, aoProgre
     };
     await mesclarRegistros('users', [...listaUsuarios, meu]);
 
-    remoto.authStore.clear();
+    // Mantém a conexão com o site para sincronizar daqui em diante.
+    ativarSessao(remoto.authStore.token, remoto.authStore.record, empresaId);
     await pb.collection('users').authWithPassword(emailEu, senha);
+    sincronizar();
 
     return {
         clientes: clientes.length,

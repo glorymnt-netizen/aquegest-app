@@ -30,6 +30,9 @@ const CASCATA = {
     ],
 };
 
+// Coleções enviadas ao site quando a sincronização está ativa
+export const SINCRONIZADAS = ['empresas', 'clientes', 'itens', 'regras_preco', 'orcamentos', 'orcamento_categorias', 'notificacoes', 'logs'];
+
 export const COLECOES = [
     'empresas',
     'users',
@@ -150,10 +153,9 @@ export async function hashSenha(senha, sal) {
 
 const publico = (col, rec) => {
     const r = clonar(rec);
-    if (col === 'users') {
-        delete r._senha;
-        delete r._sal;
-    }
+    Object.keys(r).forEach((k) => {
+        if (k.startsWith('_')) delete r[k];
+    });
     r.collectionName = col;
     r.collectionId = col;
     return r;
@@ -468,7 +470,7 @@ class ColecaoLocal {
         const d = { ...(dados || {}) };
         ['id', 'created', 'updated', 'collectionId', 'collectionName', 'expand'].forEach((k) => delete d[k]);
         Object.keys(d).forEach((k) => {
-            if (d[k] instanceof File || d[k] instanceof Blob) delete d[k];
+            if (k.startsWith('_') || d[k] instanceof File || d[k] instanceof Blob) delete d[k];
         });
         return clonar(d);
     }
@@ -476,13 +478,18 @@ class ColecaoLocal {
     async create(dados = {}, opts = {}) {
         await iniciarBanco();
         const d = this._limpar(dados);
+        let idRemoto = null;
         if (this.nome === 'users') {
-            await this._validarUsuario(d);
+            await this._validarUsuario({ ...d, password: dados.password, passwordConfirm: dados.passwordConfirm });
+            const remoto = await this.client.ganchoUsuarios?.('create', null, dados);
+            idRemoto = remoto?.id || null;
+            await this._validarUsuario(Object.assign(d, { password: dados.password, passwordConfirm: dados.passwordConfirm }));
             if (!d._senha) throw new ClientResponseError(400, 'Failed to create record.', { password: { code: 'validation_required', message: 'Informe a senha.' } });
         }
-        const id = dados.id && !colecao(this.nome).has(dados.id) ? dados.id : novoId();
+        const id = idRemoto || (dados.id && !colecao(this.nome).has(dados.id) ? dados.id : novoId());
         const ts = agora();
         const rec = { id, ...d, created: ts, updated: ts };
+        if (SINCRONIZADAS.includes(this.nome)) rec._pendente = true;
         colecao(this.nome).set(id, rec);
         await gravar(this.nome, rec);
         avisar(this.nome, 'create', rec);
@@ -499,9 +506,11 @@ class ColecaoLocal {
                 const h = await hashSenha(dados.oldPassword, atual._sal);
                 if (h !== atual._senha) throw new ClientResponseError(400, 'Failed to update record.', { oldPassword: { code: 'validation_invalid_old_password', message: 'Senha atual incorreta.' } });
             }
-            await this._validarUsuario(d, id);
+            await this.client.ganchoUsuarios?.('update', id, dados);
+            await this._validarUsuario(Object.assign(d, { password: dados.password, passwordConfirm: dados.passwordConfirm }), id);
         }
         const rec = { ...atual, ...d, id, created: atual.created, updated: agora() };
+        if (SINCRONIZADAS.includes(this.nome)) rec._pendente = true;
         colecao(this.nome).set(id, rec);
         await gravar(this.nome, rec);
         if (this.nome === 'users' && this.client.authStore.record?.id === id) {
@@ -518,8 +527,14 @@ class ColecaoLocal {
             const ids = [...colecao(filha).values()].filter((r) => r[campo] === id).map((r) => r.id);
             for (const fid of ids) await this.client.collection(filha).delete(fid);
         }
+        if (this.nome === 'users') await this.client.ganchoUsuarios?.('delete', id, null);
         colecao(this.nome).delete(id);
         await apagar(this.nome, id);
+        if (SINCRONIZADAS.includes(this.nome)) {
+            const ex = { id: `${this.nome}.${id}`, col: this.nome, rid: id, created: agora() };
+            colecao('_exclusoes').set(ex.id, ex);
+            await gravar('_exclusoes', ex);
+        }
         avisar(this.nome, 'delete', { id });
         return true;
     }
@@ -670,3 +685,20 @@ export const usuarioPorEmail = async (email) => {
 
 // Disponível somente depois de iniciarBanco()
 export const temUsuariosSync = () => colecao('users').size > 0;
+
+// Acesso interno para a sincronização (não marca registros como pendentes)
+export const interno = {
+    iniciar: iniciarBanco,
+    lista: (col) => [...colecao(col).values()],
+    obter: (col, id) => colecao(col).get(id),
+    async salvar(col, rec) {
+        colecao(col).set(rec.id, rec);
+        await gravar(col, rec);
+    },
+    async remover(col, id) {
+        colecao(col).delete(id);
+        await apagar(col, id);
+    },
+    avisar,
+    publico,
+};

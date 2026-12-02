@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
+import StatusSync from '@/components/StatusSync';
 
 const menuEmpresa = [
     { to: '/painel', rotulo: 'Dashboard', icone: LayoutDashboard, permissao: 'dashboard.visualizar' },
@@ -82,6 +83,7 @@ const AppShell = ({ children }) => {
 
     const rodapeLateral = (
         <div className="border-t border-sidebar-border p-3">
+            <StatusSync />
             <div className="mb-2 px-2">
                 <p className="truncate text-sm font-medium text-sidebar-foreground">{user?.nome || user?.email}</p>
                 <p className="truncate text-xs text-sidebar-foreground/60">
@@ -137,7 +139,8 @@ const AppShell = ({ children }) => {
                     <button type="button" onClick={() => setAberto(true)} aria-label="Abrir menu" className="rounded-lg border border-border p-2">
                         <Menu className="h-5 w-5" />
                     </button>
-                    <span className="font-display font-semibold">AquaGest</span>
+                    <span className="flex-1 font-display font-semibold">AquaGest</span>
+                    <StatusSync compacto />
                 </header>
                 <main className="mx-auto w-full max-w-[90rem] px-4 py-6 sm:px-6 lg:px-8 lg:py-10">{children}</main>
             </div>

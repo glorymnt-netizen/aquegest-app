@@ -11,6 +11,7 @@ import '@fontsource/jetbrains-mono/500.css';
 import App from '@/App';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import { iniciarBanco } from '@/lib/localDb';
+import { iniciarSincronizacao } from '@/lib/sync';
 import '@/index.css';
 
 window.addEventListener('error', (e) => {
@@ -24,6 +25,7 @@ const root = ReactDOM.createRoot(document.getElementById('root'));
 
 iniciarBanco()
 	.then(() => {
+		iniciarSincronizacao();
 		root.render(
 			<ErrorBoundary>
 				<App />

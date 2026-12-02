@@ -406,6 +406,19 @@ const DocumentoOrcamento = ({ orcamento, modelo = 'moderno', qr }) => {
     return (
         <div className="print-area mx-auto w-full max-w-[820px] bg-white p-7 text-black shadow-sm sm:p-10">
             {conteudo}
+            {Array.isArray(orcamento.fotos) && orcamento.fotos.length > 0 && (
+                <section className="mt-8 break-inside-avoid">
+                    <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide" style={{ color: cor }}>Registro fotográfico</h3>
+                    <div className="grid grid-cols-2 gap-3">
+                        {orcamento.fotos.map((f) => (
+                            <figure key={f.id} className="break-inside-avoid">
+                                <img src={f.data} alt={f.legenda || 'Foto do poço'} className="aspect-[4/3] w-full rounded border border-black/10 object-cover" />
+                                {f.legenda && <figcaption className="mt-1 text-[11px] text-black/70">{f.legenda}</figcaption>}
+                            </figure>
+                        ))}
+                    </div>
+                </section>
+            )}
         </div>
     );
 };

@@ -9,6 +9,7 @@ import { AreaTexto, Botao, Campo, Cartao, Entrada, Erro, Esqueleto, Selecao, Tit
 import { calcularOrcamento, gerarToken, moeda, notificar, proximoNumero, registrarLog } from '@/lib/orcamentos';
 import { formatarWhatsapp } from '@/lib/permissoes';
 import CamposTecnicos from '@/components/painel/CamposTecnicos';
+import FotosPoco from '@/components/painel/FotosPoco';
 import OrganizadorCategorias, { subtotalCategoria } from '@/components/painel/OrganizadorCategorias';
 
 const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
@@ -33,7 +34,7 @@ const OrcamentoFormPage = () => {
     const [form, setForm] = useState({
         cliente: '', tipo_poco: TIPOS_POCO[0], tipo_solo: TIPOS_SOLO[0], profundidade: 80,
         distancia: 0, cidade: '', estado: 'GO', observacoes: '', desconto_pct: 0, imposto_pct: 0,
-        usar_regras: true, linhas: [], tecnico: {}, categorias: [],
+        usar_regras: true, linhas: [], tecnico: {}, categorias: [], fotos: [],
     });
 
     useEffect(() => {
@@ -64,6 +65,7 @@ const OrcamentoFormPage = () => {
                         usar_regras: o.snapshot?.usar_regras !== false, linhas: Array.isArray(o.linhas) ? o.linhas : [],
                         tecnico: o.tecnico && typeof o.tecnico === 'object' ? o.tecnico : {},
                         categorias: Array.isArray(o.categorias) ? o.categorias : [],
+                        fotos: Array.isArray(o.fotos) ? o.fotos : [],
                         numero: o.numero, token: o.token, status: o.status,
                     });
                 } else if (rg) {
@@ -146,6 +148,7 @@ const OrcamentoFormPage = () => {
                 estado: form.estado || cliente?.estado || '',
                 observacoes: form.observacoes,
                 tecnico: form.tecnico || {},
+                fotos: form.fotos || [],
                 categorias: (form.categorias || []).map((c, i) => ({
                     nome: c.nome,
                     ordem: i,
@@ -337,6 +340,8 @@ const OrcamentoFormPage = () => {
                             </div>
                         )}
                     </Cartao>
+
+                    <FotosPoco fotos={form.fotos} onChange={(fotos) => setForm((f) => ({ ...f, fotos }))} />
 
                     <Cartao>
                         <h2 className="font-display text-base font-semibold">Observações</h2>
