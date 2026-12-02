@@ -546,7 +546,7 @@ class ColecaoLocal {
     async authWithPassword(email, senha) {
         await iniciarBanco();
         const e = String(email || '').trim().toLowerCase();
-        const u = [...colecao('users').values()].find((x) => x.email === e);
+        const u = [...colecao('users').values()].find((x) => String(x.email || '').trim().toLowerCase() === e);
         const ok = u && u._senha && (await hashSenha(senha, u._sal)) === u._senha;
         if (!ok) throw new ClientResponseError(400, 'Failed to authenticate.');
         // No app offline não existe superadministrador, e toda empresa precisa de pelo menos
@@ -682,7 +682,7 @@ export const contarUsuarios = async () => {
 export const usuarioPorEmail = async (email) => {
     await iniciarBanco();
     const e = String(email || '').trim().toLowerCase();
-    return [...colecao('users').values()].find((u) => u.email === e) || null;
+    return [...colecao('users').values()].find((u) => String(u.email || '').trim().toLowerCase() === e) || null;
 };
 
 // Disponível somente depois de iniciarBanco()

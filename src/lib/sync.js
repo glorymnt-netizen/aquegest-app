@@ -450,7 +450,7 @@ export async function entrar(email, senha) {
     const e = String(email || '').trim().toLowerCase();
     await interno.iniciar();
     if (syncAtiva() && navigator.onLine) {
-        const local = interno.lista('users').find((u) => u.email === e);
+        const local = interno.lista('users').find((u) => String(u.email || '').trim().toLowerCase() === e);
         if (local?.uid || !local) {
             try {
                 const cred = await signInWithEmailAndPassword(auth, e, senha);

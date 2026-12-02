@@ -74,6 +74,7 @@ const LoginPage = () => {
     const [email, setEmail] = useState('');
     const [senha, setSenha] = useState('');
     const [erro, setErro] = useState('');
+    const [motivo, setMotivo] = useState('');
     const [carregando, setCarregando] = useState(false);
     const [trocaSenha, setTrocaSenha] = useState(false);
     const navigate = useNavigate();
@@ -94,8 +95,13 @@ const LoginPage = () => {
             } else {
                 navigate(dados?.record?.papel === 'superadmin' ? '/superadmin' : '/painel', { replace: true });
             }
-        } catch (_) {
-            setErro('E-mail ou senha inválidos. Confira os dados e tente novamente.');
+        } catch (err) {
+            setMotivo(err?.motivo || 'senha');
+            setErro({
+                sem_conta: 'Este e-mail não está cadastrado NESTE aparelho. Cada celular guarda as próprias contas: traga os dados para este aparelho (botão abaixo) ou confira se digitou o e-mail certo.',
+                sem_senha: 'Esta conta veio de outro aparelho sem senha. Toque em "Esqueci minha senha" para criar uma senha neste aparelho.',
+                inativo: 'Esta conta está desativada. Peça ao administrador para reativar em Funcionários.',
+            }[err?.motivo] || 'Senha incorreta para este aparelho. Se você trocou a senha em outro aparelho, a troca não vale aqui: use "Esqueci minha senha".');
         } finally {
             setCarregando(false);
         }
@@ -148,6 +154,10 @@ const LoginPage = () => {
                                 <Link to="/esqueci-senha" className="text-sm text-muted-foreground hover:text-primary">
                                     Esqueci minha senha
                                 </Link>
+                            </div>
+                            <div className={`rounded-lg border px-4 py-3 text-sm ${motivo === 'sem_conta' ? 'border-amber-300 bg-amber-50' : 'border-border'}`}>
+                                <p className="text-muted-foreground">Celular ou computador novo, ou a sua conta não aparece aqui?</p>
+                                <Link to="/configurar" className="mt-1 inline-block font-medium text-primary">Trazer os dados para este aparelho (do site, de um backup ou da conta da empresa)</Link>
                             </div>
                         </form>
                     </>
