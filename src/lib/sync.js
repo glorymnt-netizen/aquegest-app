@@ -54,7 +54,7 @@ export const aoMudarSituacao = (cb) => {
 };
 
 // Liga/desliga a sincronização com o site para todo o app.
-export const SINCRONIZACAO_HABILITADA = true;
+export const SINCRONIZACAO_HABILITADA = false;
 
 export const syncAtiva = () => SINCRONIZACAO_HABILITADA && Boolean(estado.empresa && remoto.authStore.isValid);
 
