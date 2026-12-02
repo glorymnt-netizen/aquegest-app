@@ -1,3 +1,4 @@
+import { TIPOS_OS, tipoDaOS } from '@/lib/tiposOS';
 import React, { useEffect, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { Link, useParams } from 'react-router-dom';
@@ -152,7 +153,7 @@ const OrcamentoDetalhePage = () => {
         const nomeCliente = snap.cliente?.nome || orcamento?.expand?.cliente?.nome || 'Cliente';
         setEmailForm({
             destinatario: clienteEmail,
-            assunto: `Orçamento ${orcamento.numero} — ${nomeEmpresa}`,
+            assunto: `${TIPOS_OS[tipoDaOS(orcamento)].sigla} ${orcamento.numero} — ${nomeEmpresa}`,
             mensagem: `Prezado(a) ${nomeCliente},\n\nSegue em anexo o orçamento ${orcamento.numero} elaborado pela ${nomeEmpresa}.\n\nO PDF com todos os detalhes segue anexo.\n\nEm caso de dúvidas, estamos à disposição.\n\nAtenciosamente,\n${nomeEmpresa}`,
         });
         setEmailEnviado(false);
@@ -220,14 +221,14 @@ const OrcamentoDetalhePage = () => {
     const resumoTexto = () => {
         const nomeCli = orcamento.snapshot?.cliente?.nome || orcamento.expand?.cliente?.nome || 'Cliente';
         const nomeEmp = orcamento.snapshot?.empresa?.nome || empresa?.nome || '';
-        return `Orçamento ${orcamento.numero}${nomeEmp ? ` · ${nomeEmp}` : ''}\nCliente: ${nomeCli}\nValor total: ${moeda(orcamento.total)}`;
+        return `${TIPOS_OS[tipoDaOS(orcamento)].sigla} ${orcamento.numero}${nomeEmp ? ` · ${nomeEmp}` : ''}\nCliente: ${nomeCli}\nValor total: ${moeda(orcamento.total)}`;
     };
 
     const compartilhar = async () => {
         const texto = resumoTexto();
         try {
             if (navigator.share) {
-                await navigator.share({ title: `Orçamento ${orcamento.numero}`, text: texto });
+                await navigator.share({ title: `${TIPOS_OS[tipoDaOS(orcamento)].sigla} ${orcamento.numero}`, text: texto });
                 return;
             }
             await navigator.clipboard.writeText(texto);
@@ -270,12 +271,12 @@ const OrcamentoDetalhePage = () => {
     return (
         <AppShell>
             <Helmet>
-                <title>{`Orçamento ${orcamento.numero}`} | AquaGest</title>
+                <title>{`${TIPOS_OS[tipoDaOS(orcamento)].sigla} ${orcamento.numero}`} | AquaGest</title>
                 <meta name="description" content="Visualize, imprima em PDF e compartilhe o orçamento com QR Code e portal de aprovação." />
             </Helmet>
 
             <TituloPagina
-                titulo={`Orçamento ${orcamento.numero}`}
+                titulo={`${TIPOS_OS[tipoDaOS(orcamento)].sigla} ${orcamento.numero}`}
                 descricao={`${orcamento.snapshot?.cliente?.nome || orcamento.expand?.cliente?.nome || 'Cliente'} · ${podeVerValores ? moeda(orcamento.total) : '***'} · atualizado em ${dataHoraBR(orcamento.updated)}`}
                 acoes={
                     <>

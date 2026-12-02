@@ -4,6 +4,7 @@
  */
 import React from 'react';
 import { dataBR, moeda, numero } from '@/lib/orcamentos';
+import { nomeDocOS, tipoDaOS } from '@/lib/tiposOS';
 import PdfTecnicoProfissional from '@/components/painel/PdfTecnicoProfissional';
 
 /* ─── helpers compartilhados ─── */
@@ -129,7 +130,7 @@ const ModeloModerno = ({ orcamento, empresa, cliente, cor, cor2, qr }) => {
                     <p className="text-[10.5px] opacity-90">{[empresa.telefone, empresa.whatsapp, empresa.email, empresa.site].filter(Boolean).join(' · ')}</p>
                 </div>
                 <div className="text-right shrink-0">
-                    <p className="text-[9.5px] uppercase tracking-widest opacity-75 mb-1">Orçamento</p>
+                    <p className="text-[9.5px] uppercase tracking-widest opacity-75 mb-1">{nomeDocOS(orcamento)}</p>
                     <p className="text-2xl font-bold">{orcamento.numero}</p>
                     <p className="text-[10.5px] opacity-90">Emitido: {dataBR(orcamento.created)}</p>
                     <p className="text-[10.5px] opacity-90">Válido até: {validade(orcamento.created)}</p>
@@ -194,7 +195,7 @@ const ModeloModerno = ({ orcamento, empresa, cliente, cor, cor2, qr }) => {
 
             {/* Número de página (print only) */}
             <div className="hidden print:block text-center text-[9px] text-black/40 mt-4">
-                {empresa.nome} · Orçamento {orcamento.numero}
+                {empresa.nome} · {nomeDocOS(orcamento)} {orcamento.numero}
             </div>
         </div>
     );
@@ -224,7 +225,7 @@ const ModeloClassico = ({ orcamento, empresa, cliente, cor, qr }) => {
 
             {/* Título do documento */}
             <div className="mb-6 text-center">
-                <p className="text-[13px] font-bold uppercase tracking-wider">Proposta de Orçamento</p>
+                <p className="text-[13px] font-bold uppercase tracking-wider">{nomeDocOS(orcamento)}</p>
                 <p className="mt-1 text-[11px]">Nº <strong>{orcamento.numero}</strong> &nbsp;·&nbsp; Emitido em: <strong>{dataBR(orcamento.created)}</strong> &nbsp;·&nbsp; Válido até: <strong>{validade(orcamento.created)}</strong></p>
             </div>
 
@@ -321,7 +322,7 @@ const ModeloMinimalista = ({ orcamento, empresa, cliente, qr }) => {
                     </div>
                 </div>
                 <div className="text-right shrink-0">
-                    <p className="text-[10px] uppercase tracking-widest text-black/40 mb-0.5">Orçamento</p>
+                    <p className="text-[10px] uppercase tracking-widest text-black/40 mb-0.5">{nomeDocOS(orcamento)}</p>
                     <p className="text-lg font-bold">{orcamento.numero}</p>
                     <p className="text-[10.5px] text-black/50">{dataBR(orcamento.created)}</p>
                     <p className="text-[10.5px] text-black/50">Válido: {validade(orcamento.created)}</p>
@@ -406,6 +407,19 @@ const DocumentoOrcamento = ({ orcamento, modelo = 'moderno', qr }) => {
     return (
         <div className="print-area mx-auto w-full max-w-[820px] bg-white p-7 text-black shadow-sm sm:p-10">
             {conteudo}
+            {tipoDaOS(orcamento) === 'assistencia' && orcamento.assistencia && Object.values(orcamento.assistencia).some(Boolean) && (
+                <section className="mt-8 break-inside-avoid rounded border border-black/10 p-4 text-[11.5px]">
+                    <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide" style={{ color: cor }}>Atendimento de assistência</h3>
+                    <div className="grid grid-cols-2 gap-x-6 gap-y-2">
+                        {orcamento.assistencia.data && <p><span className="text-black/50">Data: </span>{dataBR(orcamento.assistencia.data + 'T12:00:00')}</p>}
+                        {orcamento.assistencia.tecnico && <p><span className="text-black/50">Técnico: </span>{orcamento.assistencia.tecnico}</p>}
+                        {orcamento.assistencia.equipamento && <p className="col-span-2"><span className="text-black/50">Equipamento: </span>{orcamento.assistencia.equipamento}</p>}
+                        {orcamento.assistencia.situacao && <p><span className="text-black/50">Situação: </span>{orcamento.assistencia.situacao}</p>}
+                    </div>
+                    {orcamento.assistencia.problema && <div className="mt-3"><p className="text-black/50">Problema relatado</p><p className="whitespace-pre-wrap">{orcamento.assistencia.problema}</p></div>}
+                    {orcamento.assistencia.servico && <div className="mt-3"><p className="text-black/50">Serviço executado</p><p className="whitespace-pre-wrap">{orcamento.assistencia.servico}</p></div>}
+                </section>
+            )}
             {Array.isArray(orcamento.fotos) && orcamento.fotos.length > 0 && (
                 <section className="mt-8 break-inside-avoid">
                     <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide" style={{ color: cor }}>Registro fotográfico</h3>

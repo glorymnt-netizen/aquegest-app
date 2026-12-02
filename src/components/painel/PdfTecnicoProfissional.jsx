@@ -1,3 +1,4 @@
+import { TIPOS_OS, nomeDocOS, tipoDaOS } from '@/lib/tiposOS';
 import React from 'react';
 import { dataBR, moeda, numero } from '@/lib/orcamentos';
 import { camposTecnicosPreenchidos } from '@/components/painel/CamposTecnicos';
@@ -427,7 +428,7 @@ const PdfTecnicoProfissional = ({ orcamento, qr }) => {
                                 <tbody>
                                     <tr>
                                         {[
-                                            { label: 'Nº do Orçamento', value: orcamento.numero },
+                                            { label: `Nº da ${TIPOS_OS[tipoDaOS(orcamento)].sigla}`, value: orcamento.numero },
                                             { label: 'Data de Emissão', value: dataBR(orcamento.created) },
                                             { label: 'Validade', value: validade(orcamento.created) },
                                             {
@@ -759,7 +760,7 @@ const PdfTecnicoProfissional = ({ orcamento, qr }) => {
                 }}
             >
                 <span>{empresa.rodape_pdf || empresa.nome}</span>
-                <span>Orçamento nº {orcamento.numero}</span>
+                <span>{nomeDocOS(orcamento)} nº {orcamento.numero}</span>
                 <span className="pagina-contador" />
             </div>
         </div>

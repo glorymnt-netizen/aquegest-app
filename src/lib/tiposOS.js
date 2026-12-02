@@ -1,17 +1,18 @@
-// Os dois tipos de OS do sistema (os mesmos dois modos que já existiam no formulário do site).
+// Os dois tipos de OS da empresa: OSP (perfuração) e OSA (assistência).
 export const TIPOS_OS = {
-    orcamento: {
-        rotulo: 'OS de orçamento',
-        curto: 'Orçamento',
-        descricao: 'Cliente, local, itens, bombas e serviços com cálculo automático de preço. Para enviar o valor ao cliente.',
-        modelo: null,
+    perfuracao: {
+        sigla: 'OSP',
+        rotulo: 'OS de Perfuração',
+        descricao: 'Poço novo: cliente, local, profundidade, itens e serviços com preço calculado sozinho, dados técnicos do poço e fotos.',
     },
-    tecnica: {
-        rotulo: 'OS técnica do poço',
-        curto: 'Técnica',
-        descricao: 'Tudo da OS de orçamento + dados técnicos (perfuração, revestimento, níveis, vazão, energia) e PDF Técnico Profissional.',
-        modelo: 'tecnico_profissional',
+    assistencia: {
+        sigla: 'OSA',
+        rotulo: 'OS de Assistência',
+        descricao: 'Atendimento em poço que já existe: problema relatado, serviço feito, peças e serviços cobrados, fotos.',
     },
 };
 
-export const tipoDaOS = (o) => (o?.tipo_os === 'tecnica' || (!o?.tipo_os && o?.tecnico && Object.keys(o.tecnico).length) ? 'tecnica' : 'orcamento');
+export const SITUACOES_ATENDIMENTO = ['Resolvido', 'Pendente', 'Precisa de retorno'];
+
+export const tipoDaOS = (o) => (o?.tipo_os === 'assistencia' ? 'assistencia' : 'perfuracao');
+export const nomeDocOS = (o) => TIPOS_OS[tipoDaOS(o)].rotulo;

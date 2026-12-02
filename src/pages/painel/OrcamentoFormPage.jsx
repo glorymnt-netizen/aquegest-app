@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { TIPOS_OS, tipoDaOS } from '@/lib/tiposOS';
+import { SITUACOES_ATENDIMENTO, TIPOS_OS, tipoDaOS } from '@/lib/tiposOS';
 import { Plus, Save, Send, Trash2 } from 'lucide-react';
 import pb from '@/lib/pocketbaseClient';
 import { useAuth } from '@/contexts/AuthContext';
@@ -24,8 +24,9 @@ const OrcamentoFormPage = () => {
     const empresaId = empresa?.id || user?.empresa || null;
     const podeModoTecnico = temPermissao('orcamentos.modo_tecnico_avancado');
     const [params] = useSearchParams();
-    const tipoInicial = params.get('tipo') === 'tecnica' ? 'tecnica' : 'orcamento';
-    const [aba, setAba] = useState(tipoInicial === 'tecnica' ? 'tecnico' : 'orcamento');
+    const tipoInicial = params.get('tipo') === 'assistencia' ? 'assistencia' : 'perfuracao';
+    const [aba, setAba] = useState('orcamento');
+    const setAssist = (k, v) => setForm((f) => ({ ...f, assistencia: { ...(f.assistencia || {}), [k]: v } }));
     const navigate = useNavigate();
 
     const [clientes, setClientes] = useState([]);
@@ -38,7 +39,7 @@ const OrcamentoFormPage = () => {
     const [form, setForm] = useState({
         cliente: '', tipo_poco: TIPOS_POCO[0], tipo_solo: TIPOS_SOLO[0], profundidade: 80,
         distancia: 0, cidade: '', estado: 'GO', observacoes: '', desconto_pct: 0, imposto_pct: 0,
-        usar_regras: true, linhas: [], tecnico: {}, categorias: [], fotos: [], latitude: '', longitude: '', tipo_os: tipoInicial, modelo_pdf: '',
+        usar_regras: true, linhas: [], tecnico: {}, categorias: [], fotos: [], latitude: '', longitude: '', tipo_os: tipoInicial, modelo_pdf: '', assistencia: {},
     });
 
     useEffect(() => {
@@ -72,6 +73,7 @@ const OrcamentoFormPage = () => {
                         fotos: Array.isArray(o.fotos) ? o.fotos : [],
                         latitude: o.latitude ?? '', longitude: o.longitude ?? '',
                         tipo_os: tipoDaOS(o), modelo_pdf: o.modelo_pdf || '',
+                        assistencia: o.assistencia && typeof o.assistencia === 'object' ? o.assistencia : {},
                         numero: o.numero, token: o.token, status: o.status,
                     });
                 } else if (rg) {
@@ -148,7 +150,7 @@ const OrcamentoFormPage = () => {
                 status,
                 tipo_poco: form.tipo_poco,
                 tipo_solo: form.tipo_solo,
-                profundidade: Number(form.profundidade || 0),
+                profundidade: form.tipo_os === 'assistencia' ? 0 : Number(form.profundidade || 0),
                 distancia: Number(form.distancia || 0),
                 cidade: form.cidade || cliente?.cidade || '',
                 estado: form.estado || cliente?.estado || '',
@@ -168,7 +170,8 @@ const OrcamentoFormPage = () => {
                 imposto: calculo.imposto,
                 total: calculo.total,
                 tipo_os: form.tipo_os,
-                modelo_pdf: form.modelo_pdf || (form.tipo_os === 'tecnica' ? TIPOS_OS.tecnica.modelo : emp.modelo_pdf || 'moderno'),
+                assistencia: form.tipo_os === 'assistencia' ? { tecnico: user?.nome || '', ...(form.assistencia || {}) } : {},
+                modelo_pdf: form.modelo_pdf || emp.modelo_pdf || 'moderno',
                 criado_por: user?.nome || user?.email || '',
                 snapshot: {
                     desconto_pct: Number(form.desconto_pct || 0),
@@ -251,22 +254,22 @@ const OrcamentoFormPage = () => {
 
             <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
                 <span className="text-muted-foreground">Tipo de OS:</span>
-                {Object.entries(TIPOS_OS).filter(([k]) => k === 'orcamento' || podeModoTecnico).map(([k, t]) => (
+                {Object.entries(TIPOS_OS).map(([k, t]) => (
                     <button
                         key={k}
                         type="button"
-                        onClick={() => { setForm((f) => ({ ...f, tipo_os: k, modelo_pdf: id ? f.modelo_pdf : '' })); setAba(k === 'tecnica' ? 'tecnico' : 'orcamento'); }}
+                        onClick={() => { setForm((f) => ({ ...f, tipo_os: k })); setAba('orcamento'); }}
                         className={`rounded-full border px-3 py-1 text-xs font-medium ${form.tipo_os === k ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-muted-foreground hover:text-foreground'}`}
                     >
-                        {t.rotulo}
+                        {t.sigla} · {t.rotulo}
                     </button>
                 ))}
             </div>
 
-            {podeModoTecnico && (
+            {podeModoTecnico && form.tipo_os === 'perfuracao' && (
                 <div className="mb-5 flex flex-wrap gap-2 border-b border-border">
                     {[
-                        { chave: 'orcamento', rotulo: 'Orçamento' },
+                        { chave: 'orcamento', rotulo: 'Dados da OS' },
                         { chave: 'tecnico', rotulo: 'MODO TÉCNICO AVANÇADO' },
                     ].map((t) => (
                         <button
@@ -282,7 +285,7 @@ const OrcamentoFormPage = () => {
             )}
 
             <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr] lg:items-start">
-                <div className={`space-y-5 ${aba === 'tecnico' && podeModoTecnico ? 'hidden' : ''}`}>
+                <div className={`space-y-5 ${aba === 'tecnico' && podeModoTecnico && form.tipo_os === 'perfuracao' ? 'hidden' : ''}`}>
                     <Cartao>
                         <h2 className="font-display text-base font-semibold">Cliente e local da obra</h2>
                         <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -316,10 +319,14 @@ const OrcamentoFormPage = () => {
                             <Campo rotulo="Tipo de poço">
                                 <Selecao {...campo('tipo_poco')}>{TIPOS_POCO.map((t) => <option key={t} value={t}>{t}</option>)}</Selecao>
                             </Campo>
-                            <Campo rotulo="Tipo de solo">
-                                <Selecao {...campo('tipo_solo')}>{TIPOS_SOLO.map((t) => <option key={t} value={t}>{t}</option>)}</Selecao>
-                            </Campo>
-                            <Campo rotulo="Profundidade prevista (m)"><Entrada type="number" min="0" {...campo('profundidade')} /></Campo>
+                            {form.tipo_os === 'perfuracao' && (
+                                <>
+                                    <Campo rotulo="Tipo de solo">
+                                        <Selecao {...campo('tipo_solo')}>{TIPOS_SOLO.map((t) => <option key={t} value={t}>{t}</option>)}</Selecao>
+                                    </Campo>
+                                    <Campo rotulo="Profundidade prevista (m)"><Entrada type="number" min="0" {...campo('profundidade')} /></Campo>
+                                </>
+                            )}
                             <Campo rotulo="Distância / deslocamento (km)"><Entrada type="number" min="0" {...campo('distancia')} /></Campo>
                             <Campo rotulo="Cidade"><Entrada {...campo('cidade')} /></Campo>
                             <Campo rotulo="Estado">
@@ -365,6 +372,25 @@ const OrcamentoFormPage = () => {
                         )}
                     </Cartao>
 
+                    {form.tipo_os === 'assistencia' && (
+                        <Cartao>
+                            <h2 className="font-display text-base font-semibold">Atendimento</h2>
+                            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                                <Campo rotulo="Data do atendimento"><Entrada type="date" value={form.assistencia?.data || ''} onChange={(e) => setAssist('data', e.target.value)} /></Campo>
+                                <Campo rotulo="Técnico responsável"><Entrada value={form.assistencia?.tecnico ?? (user?.nome || '')} onChange={(e) => setAssist('tecnico', e.target.value)} /></Campo>
+                                <Campo rotulo="Equipamento atendido (bomba, quadro, etc.)" className="sm:col-span-2"><Entrada value={form.assistencia?.equipamento || ''} onChange={(e) => setAssist('equipamento', e.target.value)} /></Campo>
+                                <Campo rotulo="Problema relatado pelo cliente" className="sm:col-span-2"><AreaTexto value={form.assistencia?.problema || ''} onChange={(e) => setAssist('problema', e.target.value)} /></Campo>
+                                <Campo rotulo="Serviço executado" className="sm:col-span-2"><AreaTexto value={form.assistencia?.servico || ''} onChange={(e) => setAssist('servico', e.target.value)} /></Campo>
+                                <Campo rotulo="Situação ao final">
+                                    <Selecao value={form.assistencia?.situacao || ''} onChange={(e) => setAssist('situacao', e.target.value)}>
+                                        <option value="">Selecione</option>
+                                        {SITUACOES_ATENDIMENTO.map((s) => <option key={s} value={s}>{s}</option>)}
+                                    </Selecao>
+                                </Campo>
+                            </div>
+                        </Cartao>
+                    )}
+
                     <FotosPoco fotos={form.fotos} onChange={(fotos) => setForm((f) => ({ ...f, fotos }))} />
 
                     <Cartao>
@@ -373,7 +399,7 @@ const OrcamentoFormPage = () => {
                     </Cartao>
                 </div>
 
-                {aba === 'tecnico' && podeModoTecnico && (
+                {aba === 'tecnico' && podeModoTecnico && form.tipo_os === 'perfuracao' && (
                     <div className="space-y-5">
                         <Cartao>
                             <h2 className="font-display text-base font-semibold">Dados técnicos do poço</h2>

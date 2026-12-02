@@ -103,7 +103,7 @@ const OrcamentosPage = () => {
 
             <TituloPagina
                 titulo="Ordens de serviço"
-                descricao="Todas as OS (de orçamento e técnicas): rascunhos, enviadas, aprovadas e recusadas em um só lugar."
+                descricao="Todas as OS (OSP de perfuração e OSA de assistência): rascunhos, enviadas, aprovadas e recusadas em um só lugar."
                 acoes={
                     <>
                         {podeExportar && <Botao variante="secundario" onClick={exportar}><Download className="h-4 w-4" /> Exportar CSV</Botao>}
@@ -125,7 +125,7 @@ const OrcamentosPage = () => {
                 </div>
                 <Selecao value={tipo} onChange={(e) => setTipo(e.target.value)} className="sm:w-48">
                     <option value="todos">Todos os tipos</option>
-                    {Object.entries(TIPOS_OS).map(([k, t]) => <option key={k} value={k}>{t.rotulo}</option>)}
+                    {Object.entries(TIPOS_OS).map(([k, t]) => <option key={k} value={k}>{t.sigla} · {t.rotulo}</option>)}
                 </Selecao>
                 <Selecao value={status} onChange={(e) => setStatus(e.target.value)} className="sm:w-56">
                     <option value="todos">Todas as situações</option>
@@ -138,7 +138,7 @@ const OrcamentosPage = () => {
             ) : filtrados.length === 0 ? (
                 <Vazio
                     titulo="Nenhuma OS encontrada"
-                    descricao="Crie a primeira OS: de orçamento ou técnica do poço."
+                    descricao="Crie a primeira OS: OSP (perfuração) ou OSA (assistência)."
                     acao={podeCriar ? <Botao onClick={() => setEscolher(true)}><Plus className="h-4 w-4" /> Criar OS</Botao> : null}
                 />
             ) : (
@@ -150,9 +150,9 @@ const OrcamentosPage = () => {
                                 <p className="text-xs text-muted-foreground">{dataBR(o.created)}</p>
                             </td>
                             <td className="px-4 py-3 text-xs">
-                                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${tipoDaOS(o) === 'tecnica' ? 'bg-amber-100 text-amber-900' : 'bg-sky-100 text-sky-900'}`}>
-                                    {tipoDaOS(o) === 'tecnica' ? <Wrench className="h-3 w-3" /> : <ClipboardList className="h-3 w-3" />}
-                                    {TIPOS_OS[tipoDaOS(o)].curto}
+                                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${tipoDaOS(o) === 'assistencia' ? 'bg-amber-100 text-amber-900' : 'bg-sky-100 text-sky-900'}`}>
+                                    {tipoDaOS(o) === 'assistencia' ? <Wrench className="h-3 w-3" /> : <ClipboardList className="h-3 w-3" />}
+                                    {TIPOS_OS[tipoDaOS(o)].sigla}
                                 </span>
                             </td>
                             <td className="px-4 py-3 text-muted-foreground">{o.expand?.cliente?.nome || o.snapshot?.cliente?.nome || '—'}</td>
@@ -179,16 +179,16 @@ const OrcamentosPage = () => {
             <Modal aberto={escolher} titulo="Criar OS" onFechar={() => setEscolher(false)} largura="max-w-xl">
                 <p className="mb-4 text-sm text-muted-foreground">Escolha o tipo de ordem de serviço:</p>
                 <div className="grid gap-3 sm:grid-cols-2">
-                    {Object.entries(TIPOS_OS).filter(([k]) => k === 'orcamento' || temPermissao('orcamentos.modo_tecnico_avancado')).map(([k, t]) => (
+                    {Object.entries(TIPOS_OS).map(([k, t]) => (
                         <button
                             key={k}
                             type="button"
                             data-tipo-os={k}
-                            onClick={() => navigate(k === 'tecnica' ? '/painel/orcamentos/novo?tipo=tecnica' : '/painel/orcamentos/novo')}
+                            onClick={() => navigate(`/painel/orcamentos/novo?tipo=${k}`)}
                             className="flex flex-col items-start gap-2 rounded-xl border border-border p-4 text-left transition hover:border-primary hover:bg-primary/5"
                         >
-                            {k === 'tecnica' ? <Wrench className="h-6 w-6 text-amber-600" /> : <ClipboardList className="h-6 w-6 text-primary" />}
-                            <span className="font-display font-semibold">{t.rotulo}</span>
+                            {k === 'assistencia' ? <Wrench className="h-6 w-6 text-amber-600" /> : <ClipboardList className="h-6 w-6 text-primary" />}
+                            <span className="font-display font-semibold">{t.sigla} · {t.rotulo}</span>
                             <span className="text-xs text-muted-foreground">{t.descricao}</span>
                         </button>
                     ))}
