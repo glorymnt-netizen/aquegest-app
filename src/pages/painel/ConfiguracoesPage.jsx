@@ -1,6 +1,26 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Helmet } from 'react-helmet';
-import { Check, Plus, Trash2 } from 'lucide-react';
+import { Check, Plus, Trash2, Upload } from 'lucide-react';
+
+// Reduz a imagem da logomarca (até 500px) e guarda como dados dentro do app.
+const logoParaDados = (arquivo) => new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(arquivo);
+    img.onload = () => {
+        const escala = Math.min(1, 500 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * escala);
+        c.height = Math.round(img.height * escala);
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL(arquivo.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.9));
+    };
+    img.onerror = reject;
+    img.src = url;
+});
 import pb from '@/lib/pocketbaseClient';
 import { useAuth } from '@/contexts/AuthContext';
 import { SemPermissao } from '@/components/painel/Ui';
@@ -166,8 +186,19 @@ const ConfiguracoesPage = () => {
             {aba === 'visual' && (
                 <Cartao>
                     <form onSubmit={salvarEmpresa} className="grid gap-4 sm:grid-cols-2">
-                        <Campo rotulo="URL da logomarca" className="sm:col-span-2" dica="Utilizada no painel, no PDF e no portal do cliente">
-                            <Entrada {...campo('logo_url')} placeholder="https://" />
+                        <div className="sm:col-span-2 flex flex-col gap-2">
+                            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Logomarca</span>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground sm:min-h-[40px]">
+                                    <Upload className="h-4 w-4" /> Escolher imagem do aparelho
+                                    <input type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { const url = await logoParaDados(f); setForm((x) => ({ ...x, logo_url: url })); } }} />
+                                </label>
+                                {form.logo_url && <Botao type="button" variante="secundario" onClick={() => setForm((x) => ({ ...x, logo_url: '' }))}>Remover</Botao>}
+                            </div>
+                            <span className="text-xs text-muted-foreground">A imagem fica guardada no app (funciona sem internet) e aparece no painel e no PDF. Depois toque em Salvar.</span>
+                        </div>
+                        <Campo rotulo="Ou cole o endereço (URL) da imagem" className="sm:col-span-2">
+                            <Entrada value={String(form.logo_url || '').startsWith('data:') ? '' : form.logo_url || ''} onChange={(e) => setForm((f) => ({ ...f, logo_url: e.target.value }))} placeholder={String(form.logo_url || '').startsWith('data:') ? 'Imagem escolhida do aparelho' : 'https://'} />
                         </Campo>
                         {form.logo_url && (
                             <div className="sm:col-span-2">
