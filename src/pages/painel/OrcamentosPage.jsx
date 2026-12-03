@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { Link, useNavigate } from 'react-router-dom';
-import { ClipboardList, Download, Eye, Plus, Search, Trash2, Wrench } from 'lucide-react';
+import { ClipboardList, Download, Eye, Pencil, Plus, Search, Trash2, Wrench } from 'lucide-react';
 import pb from '@/lib/pocketbaseClient';
 import { useAuth } from '@/contexts/AuthContext';
 import AppShell from '@/components/AppShell';
@@ -16,6 +16,7 @@ const OrcamentosPage = () => {
     const podeVisualizar = temPermissao('orcamentos.visualizar');
     const podeCriar = temPermissao('orcamentos.criar');
     const podeExcluir = temPermissao('orcamentos.excluir');
+    const podeEditar = temPermissao('orcamentos.editar');
     const podeExportar = temPermissao('orcamentos.exportar');
     const podeVerValores = temPermissao('orcamentos.valores');
     const [lista, setLista] = useState([]);
@@ -165,6 +166,11 @@ const OrcamentosPage = () => {
                                     <Link to={`/painel/orcamentos/${o.id}`} title="Abrir" className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-primary">
                                         <Eye className="h-4 w-4" />
                                     </Link>
+                                    {podeEditar && (
+                                        <Link to={`/painel/orcamentos/${o.id}/editar`} title="Editar OS" className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-primary">
+                                            <Pencil className="h-4 w-4" />
+                                        </Link>
+                                    )}
                                     {podeExcluir && (
                                         <button type="button" onClick={() => excluir(o)} title="Excluir" className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-destructive">
                                             <Trash2 className="h-4 w-4" />

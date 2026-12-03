@@ -22,7 +22,8 @@ const OrcamentoFormPage = () => {
     const { id } = useParams();
     const { empresa, user, temPermissao } = useAuth();
     const empresaId = empresa?.id || user?.empresa || null;
-    const podeModoTecnico = temPermissao('orcamentos.modo_tecnico_avancado');
+    // Dados técnicos e fotos ficam liberados para todos que podem criar/editar OS (inclusive funcionários de campo).
+    const podeModoTecnico = true;
     const [params] = useSearchParams();
     const tipoInicial = params.get('tipo') === 'assistencia' ? 'assistencia' : 'perfuracao';
     const [aba, setAba] = useState('orcamento');
@@ -258,7 +259,7 @@ const OrcamentoFormPage = () => {
                     <button
                         key={k}
                         type="button"
-                        onClick={() => { setForm((f) => ({ ...f, tipo_os: k })); setAba('orcamento'); }}
+                        onClick={() => { setForm((f) => ({ ...f, tipo_os: k })); if (aba === 'tecnico') setAba('orcamento'); }}
                         className={`rounded-full border px-3 py-1 text-xs font-medium ${form.tipo_os === k ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-muted-foreground hover:text-foreground'}`}
                     >
                         {t.sigla} · {t.rotulo}
@@ -266,11 +267,12 @@ const OrcamentoFormPage = () => {
                 ))}
             </div>
 
-            {podeModoTecnico && form.tipo_os === 'perfuracao' && (
-                <div className="mb-5 flex flex-wrap gap-2 border-b border-border">
+            {(
+                <div className="sticky top-0 z-10 mb-5 flex flex-wrap gap-2 border-b border-border bg-background">
                     {[
                         { chave: 'orcamento', rotulo: 'Dados da OS' },
-                        { chave: 'tecnico', rotulo: 'MODO TÉCNICO AVANÇADO' },
+                        ...(form.tipo_os === 'perfuracao' ? [{ chave: 'tecnico', rotulo: 'Dados técnicos do poço' }] : []),
+                        { chave: 'fotos', rotulo: `Fotos${form.fotos?.length ? ` (${form.fotos.length})` : ''}` },
                     ].map((t) => (
                         <button
                             key={t.chave}
@@ -285,7 +287,7 @@ const OrcamentoFormPage = () => {
             )}
 
             <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr] lg:items-start">
-                <div className={`space-y-5 ${aba === 'tecnico' && podeModoTecnico && form.tipo_os === 'perfuracao' ? 'hidden' : ''}`}>
+                <div className={`space-y-5 ${aba !== 'orcamento' ? 'hidden' : ''}`}>
                     <Cartao>
                         <h2 className="font-display text-base font-semibold">Cliente e local da obra</h2>
                         <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -391,13 +393,18 @@ const OrcamentoFormPage = () => {
                         </Cartao>
                     )}
 
-                    <FotosPoco fotos={form.fotos} onChange={(fotos) => setForm((f) => ({ ...f, fotos }))} />
 
                     <Cartao>
                         <h2 className="font-display text-base font-semibold">Observações</h2>
                         <AreaTexto className="mt-4" {...campo('observacoes')} placeholder="Condições de acesso, prazos, detalhes técnicos do poço..." />
                     </Cartao>
                 </div>
+
+                {aba === 'fotos' && (
+                    <div className="space-y-5">
+                        <FotosPoco fotos={form.fotos} onChange={(fotos) => setForm((f) => ({ ...f, fotos }))} />
+                    </div>
+                )}
 
                 {aba === 'tecnico' && podeModoTecnico && form.tipo_os === 'perfuracao' && (
                     <div className="space-y-5">
