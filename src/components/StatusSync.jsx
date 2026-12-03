@@ -7,7 +7,7 @@ import { Botao, Entrada, Erro, Modal } from '@/components/painel/Ui';
 
 const hora = (v) => (v ? new Date(v).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
 
-// Indicador de sincronização com o site, mostrado no menu lateral e no topo (celular).
+// Indicador de sincronização entre aparelhos, mostrado no menu lateral e no topo (celular).
 const StatusSync = ({ compacto = false }) => {
     const { user } = useAuth();
     const [s, setS] = useState(null);
@@ -50,7 +50,7 @@ const StatusSync = ({ compacto = false }) => {
         texto = 'Sincronizando...';
     } else if (s.precisaEntrar) {
         icone = <KeyRound className="h-4 w-4 text-amber-400" />;
-        texto = 'Toque para reconectar ao site';
+        texto = 'Toque para entrar de novo';
     } else if (!s.online) {
         icone = <CloudOff className="h-4 w-4 text-amber-400" />;
         texto = s.pendentes ? `Sem internet · ${s.pendentes} para enviar` : 'Sem internet · tudo salvo no aparelho';
@@ -93,7 +93,7 @@ const StatusSync = ({ compacto = false }) => {
                     </button>
                 )}
             </div>
-            <Modal aberto={pedirSenha} titulo="Reconectar ao site" onFechar={() => setPedirSenha(false)} largura="max-w-md">
+            <Modal aberto={pedirSenha} titulo="Entrar na conta da empresa" onFechar={() => setPedirSenha(false)} largura="max-w-md">
                 <form onSubmit={reconectar} className="space-y-4">
                     <p className="text-sm text-muted-foreground">
                         Para voltar a enviar e receber os dados, confirme a sua senha (precisa de internet).

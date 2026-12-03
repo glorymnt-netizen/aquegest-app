@@ -1,14 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, CloudDownload, DatabaseBackup, Download, FileUp, HardDrive, Loader2, RefreshCw, Share2 } from 'lucide-react';
+import { CheckCircle2, DatabaseBackup, Download, FileUp, HardDrive, Loader2, RefreshCw, Share2 } from 'lucide-react';
 import pb from '@/lib/pocketbaseClient';
 import { useAuth } from '@/contexts/AuthContext';
 import AppShell from '@/components/AppShell';
 import { Botao, Cartao, Erro, TituloPagina } from '@/components/painel/Ui';
 import { exportarTudo, substituirTudo } from '@/lib/localDb';
 import { dataHoraBR } from '@/lib/orcamentos';
-import { ImportarSiteForm } from '@/pages/ConfigurarPage';
 import { Entrada } from '@/components/painel/Ui';
 import { SINCRONIZACAO_DISPONIVEL, aoMudarSituacao, ativarSincronizacao, sincronizar } from '@/lib/sync';
 
@@ -19,7 +18,7 @@ const lerUltimo = () => {
 };
 
 const BackupPage = () => {
-    const { recarregarEmpresa, podeGerenciar, papel } = useAuth();
+    const { podeGerenciar, papel } = useAuth();
     const [sync, setSync] = useState(null);
     const [senhaSync, setSenhaSync] = useState('');
     const [ativando, setAtivando] = useState(false);
@@ -44,7 +43,6 @@ const BackupPage = () => {
     const [erro, setErro] = useState('');
     const [aviso, setAviso] = useState('');
     const [espaco, setEspaco] = useState(null);
-    const [mostrarSite, setMostrarSite] = useState(false);
     const arquivoRef = useRef(null);
 
     useEffect(() => {
@@ -186,30 +184,6 @@ const BackupPage = () => {
                             <Botao variante="secundario" onClick={() => arquivoRef.current?.click()}><FileUp className="h-4 w-4" /> Escolher arquivo de backup</Botao>
                             <input ref={arquivoRef} type="file" accept=".json,application/json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) restaurar(f); e.target.value = ''; }} />
                         </div>
-                    </Cartao>
-                )}
-
-                {podeGerenciar && (
-                    <Cartao>
-                        <p className="flex items-center gap-2 font-display text-base font-semibold"><CloudDownload className="h-5 w-5 text-primary" /> Trazer dados do site</p>
-                        <p className="mt-2 text-sm text-muted-foreground">
-                            Copia os dados da sua conta no aquegest.com para este aparelho (precisa de internet só nesta hora).
-                            Registros que já existem aqui com o mesmo código são atualizados.
-                        </p>
-                        {mostrarSite ? (
-                            <div className="mt-4">
-                                <ImportarSiteForm
-                                    textoBotao="Trazer dados agora"
-                                    onConcluido={async (r) => {
-                                        setMostrarSite(false);
-                                        await recarregarEmpresa();
-                                        setAviso(`Dados trazidos do site: ${r.clientes} clientes, ${r.orcamentos} orçamentos, ${r.itens} itens e ${r.funcionarios} funcionários.`);
-                                    }}
-                                />
-                            </div>
-                        ) : (
-                            <div className="mt-4"><Botao variante="secundario" onClick={() => setMostrarSite(true)}><CloudDownload className="h-4 w-4" /> Conectar ao site</Botao></div>
-                        )}
                     </Cartao>
                 )}
 

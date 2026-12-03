@@ -1,10 +1,10 @@
 import React, { useRef, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { useNavigate } from 'react-router-dom';
-import { CloudDownload, Droplets, FileUp, Loader2, Smartphone, Sparkles } from 'lucide-react';
+import { Droplets, FileUp, Loader2, Smartphone, Sparkles } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Botao, Campo, Entrada, Erro, Selecao } from '@/components/painel/Ui';
-import { configurarDoZero, conectarSite, importarDoSite } from '@/lib/configuracaoInicial';
+import { configurarDoZero } from '@/lib/configuracaoInicial';
 import { substituirTudo } from '@/lib/localDb';
 import pb from '@/lib/pocketbaseClient';
 import { SINCRONIZACAO_DISPONIVEL, entrarEmNovoAparelho } from '@/lib/sync';
@@ -31,100 +31,6 @@ const Opcao = ({ icone: Icone, titulo, descricao, onClick }) => (
         </span>
     </button>
 );
-
-export const ImportarSiteForm = ({ onConcluido, textoBotao = 'Trazer meus dados' }) => {
-    const [email, setEmail] = useState('');
-    const [senha, setSenha] = useState('');
-    const [conexao, setConexao] = useState(null);
-    const [empresaId, setEmpresaId] = useState('');
-    const [progresso, setProgresso] = useState('');
-    const [erro, setErro] = useState('');
-    const [ocupado, setOcupado] = useState(false);
-
-    const importar = async (con, idEmpresa) => {
-        setProgresso('Começando...');
-        const r = await importarDoSite({ remoto: con.remoto, empresaId: idEmpresa, email, senha, aoProgresso: setProgresso });
-        onConcluido(r);
-    };
-
-    const conectar = async (e) => {
-        e.preventDefault();
-        setErro('');
-        if (!navigator.onLine) { setErro('Para trazer os dados do site é preciso estar conectado à internet (só desta vez).'); return; }
-        setOcupado(true);
-        try {
-            const con = await conectarSite({ email, senha });
-            const idDireto = con.usuario?.empresa;
-            if (idDireto) {
-                await importar(con, idDireto);
-                return;
-            }
-            if (!con.empresas.length) throw new Error('Nenhuma empresa encontrada nesta conta do site.');
-            if (con.empresas.length === 1) {
-                await importar(con, con.empresas[0].id);
-                return;
-            }
-            setConexao(con);
-            setEmpresaId(con.empresas[0].id);
-        } catch (err) {
-            setErro(err?.message || 'Não foi possível trazer os dados do site.');
-        } finally {
-            setOcupado(false);
-            setProgresso('');
-        }
-    };
-
-    const confirmarEmpresa = async (e) => {
-        e.preventDefault();
-        setOcupado(true);
-        setErro('');
-        try {
-            await importar(conexao, empresaId);
-        } catch (err) {
-            setErro(err?.message || 'Não foi possível trazer os dados do site.');
-        } finally {
-            setOcupado(false);
-            setProgresso('');
-        }
-    };
-
-    if (conexao) {
-        return (
-            <form onSubmit={confirmarEmpresa} className="space-y-4">
-                <Erro mensagem={erro} />
-                <Campo rotulo="Qual empresa você quer trazer para este aparelho?">
-                    <Selecao value={empresaId} onChange={(e) => setEmpresaId(e.target.value)}>
-                        {conexao.empresas.map((emp) => <option key={emp.id} value={emp.id}>{emp.nome}</option>)}
-                    </Selecao>
-                </Campo>
-                <Botao type="submit" disabled={ocupado} className="w-full">
-                    {ocupado && <Loader2 className="h-4 w-4 animate-spin" />}
-                    {ocupado ? progresso || 'Importando...' : textoBotao}
-                </Botao>
-            </form>
-        );
-    }
-
-    return (
-        <form onSubmit={conectar} className="space-y-4">
-            <Erro mensagem={erro} />
-            <p className="text-sm text-muted-foreground">
-                Use o mesmo e-mail e senha que você usa no site aquegest.com. Precisa de internet só nesta hora.
-                Depois, o app funciona sem internet e a sua senha no app passa a ser esta mesma.
-            </p>
-            <Campo rotulo="E-mail do site">
-                <Entrada type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
-            </Campo>
-            <Campo rotulo="Senha do site">
-                <Entrada type="password" required value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete="current-password" />
-            </Campo>
-            <Botao type="submit" disabled={ocupado} className="w-full">
-                {ocupado && <Loader2 className="h-4 w-4 animate-spin" />}
-                {ocupado ? progresso || 'Conectando...' : textoBotao}
-            </Botao>
-        </form>
-    );
-};
 
 const EntrarContaForm = ({ onConcluido, onVoltar }) => {
     const [email, setEmail] = useState('');
@@ -241,7 +147,6 @@ const ConfigurarPage = () => {
                         {SINCRONIZACAO_DISPONIVEL && (
                             <Opcao icone={Smartphone} titulo="Entrar com a conta da empresa" descricao="Para funcionários e aparelhos novos: baixa os dados da empresa e mantém tudo sincronizado." onClick={() => setModo('conta')} />
                         )}
-                        <Opcao icone={CloudDownload} titulo="Trazer meus dados do site" descricao="Copia clientes, orçamentos, produtos e funcionários do aquegest.com para este aparelho." onClick={() => setModo('site')} />
                         <Opcao icone={FileUp} titulo="Restaurar um backup" descricao="Use um arquivo de backup salvo pelo próprio app (por exemplo, de outro aparelho)." onClick={() => arquivoRef.current?.click()} />
                         <Opcao icone={Sparkles} titulo="Começar do zero" descricao="Cria a sua empresa e o seu acesso. Já vem com um catálogo básico de produtos e serviços." onClick={() => setModo('zero')} />
                         <input ref={arquivoRef} type="file" accept=".json,application/json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) restaurar(f); e.target.value = ''; }} />
@@ -250,14 +155,6 @@ const ConfigurarPage = () => {
                 )}
 
                 {modo === 'conta' && <EntrarContaForm onConcluido={entrar} onVoltar={() => setModo('')} />}
-
-                {modo === 'site' && (
-                    <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
-                        <h2 className="mb-4 font-display text-lg font-semibold">Trazer dados do site</h2>
-                        <ImportarSiteForm onConcluido={entrar} />
-                        <button type="button" onClick={() => setModo('')} className="mt-4 w-full text-center text-sm text-muted-foreground hover:text-foreground">Voltar</button>
-                    </div>
-                )}
 
                 {modo === 'zero' && (
                     <form onSubmit={criar} className="space-y-4 rounded-2xl border border-border bg-card p-6 shadow-sm">

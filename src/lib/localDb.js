@@ -30,7 +30,7 @@ const CASCATA = {
     ],
 };
 
-// Coleções enviadas ao site quando a sincronização está ativa
+// Coleções enviadas ao Firebase quando a sincronização está ativa
 export const SINCRONIZADAS = ['empresas', 'users', 'clientes', 'itens', 'regras_preco', 'orcamentos', 'orcamento_categorias', 'notificacoes', 'logs'];
 
 export const COLECOES = [

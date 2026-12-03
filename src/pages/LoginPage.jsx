@@ -157,7 +157,7 @@ const LoginPage = () => {
                             </div>
                             <div className={`rounded-lg border px-4 py-3 text-sm ${motivo === 'sem_conta' ? 'border-amber-300 bg-amber-50' : 'border-border'}`}>
                                 <p className="text-muted-foreground">Celular ou computador novo, ou a sua conta não aparece aqui?</p>
-                                <Link to="/configurar" className="mt-1 inline-block font-medium text-primary">Trazer os dados para este aparelho (do site, de um backup ou da conta da empresa)</Link>
+                                <Link to="/configurar" className="mt-1 inline-block font-medium text-primary">Configurar este aparelho (conta da empresa ou backup)</Link>
                             </div>
                         </form>
                     </>

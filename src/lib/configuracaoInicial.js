@@ -1,9 +1,8 @@
-import PocketBase from 'pocketbase';
 import pb from '@/lib/pocketbaseClient';
-import { hashSenha, mesclarRegistros, novoId } from '@/lib/localDb';
+
 
 // Catálogo padrão copiado para a empresa na primeira configuração
-// (mesmo conteúdo do "Catálogo Mestre" do site).
+// (catálogo básico de produtos e serviços).
 const CATALOGO_PADRAO = (() => {
     const seed = [];
     [
@@ -90,111 +89,3 @@ export async function configurarDoZero({ nomeEmpresa, nomeUsuario, email, senha,
 
 // ------------------------------------------------------------------
 // Importação dos dados do site online (feita uma única vez, com internet)
-
-export const URL_SITE_PADRAO = 'https://aquegest.com/hcgi/platform';
-
-const limparRegistro = (r) => {
-    const c = { ...r };
-    delete c.collectionId;
-    delete c.collectionName;
-    delete c.expand;
-    return c;
-};
-
-export async function conectarSite({ url = URL_SITE_PADRAO, email, senha }) {
-    const remoto = new PocketBase(url);
-    remoto.autoCancellation(false);
-    try {
-        await remoto.collection('users').authWithPassword(email.trim().toLowerCase(), senha);
-    } catch (err) {
-        if (err?.status === 400) throw new Error('E-mail ou senha do site incorretos.');
-        throw new Error('Não foi possível conectar ao site. Verifique a internet e tente novamente.');
-    }
-    let empresas = [];
-    try {
-        empresas = await remoto.collection('empresas').getFullList({ sort: 'nome' });
-    } catch (_) {
-        empresas = [];
-    }
-    return { remoto, usuario: remoto.authStore.record, empresas };
-}
-
-export async function importarDoSite({ remoto, empresaId, email, senha, aoProgresso = () => {} }) {
-    const filtroEmp = remoto.filter('empresa = {:e}', { e: empresaId });
-    const buscar = async (col, opts = {}) => {
-        try {
-            return await remoto.collection(col).getFullList({ batch: 200, ...opts });
-        } catch (_) {
-            return [];
-        }
-    };
-
-    aoProgresso('Baixando dados da empresa...');
-    const empresa = await remoto.collection('empresas').getOne(empresaId);
-    aoProgresso('Baixando clientes...');
-    const clientes = await buscar('clientes', { filter: filtroEmp });
-    aoProgresso('Baixando produtos, serviços e bombas...');
-    const itens = await buscar('itens', { filter: filtroEmp });
-    const regras = await buscar('regras_preco', { filter: filtroEmp });
-    aoProgresso('Baixando orçamentos...');
-    const orcamentos = await buscar('orcamentos', { filter: filtroEmp });
-    const ids = new Set(orcamentos.map((o) => o.id));
-    const categorias = (await buscar('orcamento_categorias')).filter((c) => ids.has(c.orcamento));
-    aoProgresso('Baixando funcionários e histórico...');
-    const usuarios = await buscar('users', { filter: filtroEmp });
-    const notificacoes = await buscar('notificacoes', { filter: filtroEmp });
-    const logs = await buscar('logs', { filter: filtroEmp });
-
-    aoProgresso('Salvando no aparelho...');
-    await mesclarRegistros('empresas', [limparRegistro(empresa)]);
-    await mesclarRegistros('clientes', clientes.map(limparRegistro));
-    await mesclarRegistros('itens', itens.map(limparRegistro));
-    await mesclarRegistros('regras_preco', regras.map(limparRegistro));
-    await mesclarRegistros(
-        'orcamentos',
-        orcamentos.map((o) => {
-            const c = limparRegistro(o);
-            if (Array.isArray(c.snapshot?.fotos)) {
-                c.fotos = c.snapshot.fotos;
-                c.snapshot = { ...c.snapshot };
-                delete c.snapshot.fotos;
-            }
-            return c;
-        }),
-    );
-    await mesclarRegistros('orcamento_categorias', categorias.map(limparRegistro));
-    await mesclarRegistros('notificacoes', notificacoes.map(limparRegistro));
-    await mesclarRegistros('logs', logs.map(limparRegistro));
-
-    // Usuários: a senha não vem do site. A pessoa que fez a importação usa a senha digitada;
-    // os demais funcionários recebem uma nova senha definida pelo administrador depois.
-    const eu = remoto.authStore.record;
-    const emailEu = (email || eu?.email || '').trim().toLowerCase();
-    const listaUsuarios = usuarios
-        .filter((u) => u.email?.toLowerCase() !== emailEu)
-        .map((u) => ({ ...limparRegistro(u), email: (u.email || '').toLowerCase(), papel: u.papel === 'superadmin' ? 'admin' : u.papel }));
-    const sal = novoId();
-    const meu = {
-        ...limparRegistro(eu || {}),
-        id: eu?.id || novoId(),
-        email: emailEu,
-        empresa: empresaId,
-        // superadministrador do site ou conta sem perfil viram administrador da empresa no app
-        papel: ['admin', 'gerente', 'funcionario'].includes(eu?.papel) ? eu.papel : 'admin',
-        ativo: true,
-        troca_senha: false,
-        _sal: sal,
-        _senha: await hashSenha(senha, sal),
-    };
-    await mesclarRegistros('users', [...listaUsuarios, meu]);
-
-    remoto.authStore.clear();
-    await pb.collection('users').authWithPassword(emailEu, senha);
-
-    return {
-        clientes: clientes.length,
-        itens: itens.length,
-        orcamentos: orcamentos.length,
-        funcionarios: listaUsuarios.length,
-    };
-}
