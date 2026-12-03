@@ -14,6 +14,10 @@ const PAPEIS = [
     { valor: 'funcionario', rotulo: 'Funcionário' },
 ];
 
+const padraoFuncionario = () => JSON.parse(JSON.stringify(PERMISSOES_FUNCIONARIO_PADRAO));
+const temAlgumAcesso = (perm) => !!perm && typeof perm === 'object'
+    && Object.values(perm).some((m) => m === true || (m && typeof m === 'object' && Object.values(m).some((v) => v === true)));
+
 const GrupoPermissao = ({ grupo, permissoes, onChange, disabled }) => {
     const [aberto, setAberto] = useState(true);
     const mod = permissoes[grupo.modulo] || {};
@@ -99,7 +103,7 @@ const FuncionariosPage = () => {
         setForm({
             nome: '', email: '', telefone: '', cargo: '', papel: 'funcionario',
             ativo: true, senha: '', foto_url: '',
-            permissoes: JSON.parse(JSON.stringify(PERMISSOES_FUNCIONARIO_PADRAO)),
+            permissoes: padraoFuncionario(),
         });
 
     const salvar = async (e) => {
@@ -218,7 +222,7 @@ const FuncionariosPage = () => {
                             <td className="px-4 py-3 text-muted-foreground">{dataBR(u.created)}</td>
                             <td className="px-4 py-3">
                                 {podeEditar && (
-                                    <button type="button" onClick={() => setForm({ ...u, papel: PAPEIS.some((p) => p.valor === u.papel) ? u.papel : 'funcionario', permissoes: u.permissoes && Object.keys(u.permissoes).length ? u.permissoes : JSON.parse(JSON.stringify(PERMISSOES_FUNCIONARIO_PADRAO)) })} title="Editar" className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-primary">
+                                    <button type="button" onClick={() => setForm({ ...u, papel: PAPEIS.some((p) => p.valor === u.papel) ? u.papel : 'funcionario', permissoes: u.papel === 'funcionario' && temAlgumAcesso(u.permissoes) ? u.permissoes : padraoFuncionario() })} title="Editar" className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-primary">
                                         <Pencil className="h-4 w-4" />
                                     </button>
                                 )}
@@ -244,7 +248,14 @@ const FuncionariosPage = () => {
                         <Campo rotulo="Telefone"><Entrada {...campo('telefone')} /></Campo>
                         <Campo rotulo="Cargo"><Entrada {...campo('cargo')} /></Campo>
                         <Campo rotulo="Perfil de acesso">
-                            <Selecao {...campo('papel')}>
+                            <Selecao
+                                value={form?.papel || 'funcionario'}
+                                onChange={(e) => {
+                                    const papel = e.target.value;
+                                    // Ao escolher Funcionário, já vem marcado o que um funcionário costuma usar
+                                    setForm((f) => ({ ...f, papel, permissoes: papel === 'funcionario' ? padraoFuncionario() : f.permissoes }));
+                                }}
+                            >
                                 {PAPEIS.map((p) => <option key={p.valor} value={p.valor}>{p.rotulo}</option>)}
                             </Selecao>
                         </Campo>
@@ -260,6 +271,11 @@ const FuncionariosPage = () => {
                         <div>
                             <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                                 Permissões detalhadas
+                                {podeAlterarPermissoes && (
+                                    <button type="button" onClick={() => setForm((f) => ({ ...f, permissoes: padraoFuncionario() }))} className="ml-2 normal-case tracking-normal text-primary underline">
+                                        voltar ao padrão de funcionário
+                                    </button>
+                                )}
                                 {!podeAlterarPermissoes && <span className="ml-2 text-destructive">(você não pode alterar permissões)</span>}
                             </p>
                             <div className="space-y-2">
