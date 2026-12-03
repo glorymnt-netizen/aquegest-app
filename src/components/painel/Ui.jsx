@@ -3,7 +3,7 @@ import { AlertCircle, Inbox, ShieldOff, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export const TituloPagina = ({ titulo, descricao, acoes }) => (
-    <div className="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
+    <div className="no-print mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
         <div>
             <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground sm:text-[28px]">{titulo}</h1>
             {descricao && <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{descricao}</p>}

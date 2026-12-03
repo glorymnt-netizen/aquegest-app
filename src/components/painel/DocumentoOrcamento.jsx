@@ -78,12 +78,12 @@ const BlocoTotais = ({ orcamento, estilo }) => {
             )}
             {totaisFundo ? (
                 <div className="mt-2 flex items-baseline justify-between rounded px-3 py-2.5 text-white" style={{ background: cor }}>
-                    <span className="text-[10px] uppercase tracking-wide">Total do orçamento</span>
+                    <span className="text-[10px] uppercase tracking-wide">Total da OS</span>
                     <span className="text-[15px] font-bold">{moeda(orcamento.total)}</span>
                 </div>
             ) : (
                 <div className="mt-2 flex items-baseline justify-between border-t-2 py-2 px-2" style={{ borderColor: cor }}>
-                    <span className="font-semibold">Total do orçamento</span>
+                    <span className="font-semibold">Total da OS</span>
                     <span className="text-[15px] font-bold" style={{ color: cor }}>{moeda(orcamento.total)}</span>
                 </div>
             )}
@@ -151,7 +151,7 @@ const ModeloModerno = ({ orcamento, empresa, cliente, cor, cor2, qr }) => {
                 <div className="rounded-lg border border-black/10 p-4">
                     <p className="mb-2 text-[9.5px] font-semibold uppercase tracking-widest" style={{ color: cor }}>Dados do serviço / poço</p>
                     {orcamento.tipo_poco && <p className="text-[11px]">Tipo: {orcamento.tipo_poco}</p>}
-                    {orcamento.tipo_solo && <p className="text-[11px]">Solo: {orcamento.tipo_solo}</p>}
+                    {orcamento.tipo_solo && tipoDaOS(orcamento) !== 'assistencia' && <p className="text-[11px]">Solo: {orcamento.tipo_solo}</p>}
                     {orcamento.profundidade > 0 && <p className="text-[11px]">Profundidade prevista: {numero(orcamento.profundidade)} m</p>}
                     {orcamento.distancia > 0 && <p className="text-[11px]">Deslocamento: {numero(orcamento.distancia)} km</p>}
                     {(orcamento.cidade || orcamento.estado) && <p className="text-[11px]">Local: {[orcamento.cidade, orcamento.estado].filter(Boolean).join(' / ')}</p>}
@@ -160,7 +160,7 @@ const ModeloModerno = ({ orcamento, empresa, cliente, cor, cor2, qr }) => {
             </div>
 
             {/* Itens */}
-            <p className="mb-2 text-[9.5px] font-semibold uppercase tracking-widest" style={{ color: cor }}>Itens do orçamento</p>
+            <p className="mb-2 text-[9.5px] font-semibold uppercase tracking-widest" style={{ color: cor }}>Itens e serviços</p>
             <LinhasTabela orcamento={orcamento} estilo={estiloTabela} />
             <BlocoTotais orcamento={orcamento} estilo={{ cor, totaisFundo: true }} />
 
@@ -243,7 +243,7 @@ const ModeloClassico = ({ orcamento, empresa, cliente, cor, qr }) => {
                 <div className="p-4">
                     <p className="mb-2 text-[9.5px] font-bold uppercase tracking-widest border-b border-black/15 pb-1">Dados do serviço</p>
                     {orcamento.tipo_poco && <p>Tipo de poço: {orcamento.tipo_poco}</p>}
-                    {orcamento.tipo_solo && <p>Tipo de solo: {orcamento.tipo_solo}</p>}
+                    {orcamento.tipo_solo && tipoDaOS(orcamento) !== 'assistencia' && <p>Tipo de solo: {orcamento.tipo_solo}</p>}
                     {orcamento.profundidade > 0 && <p>Profundidade prevista: {numero(orcamento.profundidade)} m</p>}
                     {orcamento.distancia > 0 && <p>Distância: {numero(orcamento.distancia)} km</p>}
                     {(orcamento.cidade || orcamento.estado) && <p>Local: {[orcamento.cidade, orcamento.estado].filter(Boolean).join(' / ')}</p>}
@@ -342,7 +342,7 @@ const ModeloMinimalista = ({ orcamento, empresa, cliente, qr }) => {
                 <div>
                     <p className="mb-1.5 text-[9.5px] uppercase tracking-widest text-black/40">Serviço</p>
                     {orcamento.tipo_poco && <p className="text-black/70">Tipo: {orcamento.tipo_poco}</p>}
-                    {orcamento.tipo_solo && <p className="text-black/70">Solo: {orcamento.tipo_solo}</p>}
+                    {orcamento.tipo_solo && tipoDaOS(orcamento) !== 'assistencia' && <p className="text-black/70">Solo: {orcamento.tipo_solo}</p>}
                     {orcamento.profundidade > 0 && <p className="text-black/70">Profundidade: {numero(orcamento.profundidade)} m</p>}
                     {orcamento.distancia > 0 && <p className="text-black/70">Distância: {numero(orcamento.distancia)} km</p>}
                     {(orcamento.cidade || orcamento.estado) && <p className="text-black/70">Local: {[orcamento.cidade, orcamento.estado].filter(Boolean).join(' / ')}</p>}

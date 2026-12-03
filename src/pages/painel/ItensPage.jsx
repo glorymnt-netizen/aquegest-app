@@ -1,3 +1,4 @@
+import { CATALOGO_PADRAO } from '@/lib/configuracaoInicial';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { Download, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
@@ -114,6 +115,25 @@ const ItensPage = ({ tipos, titulo, descricao }) => {
             ),
         );
 
+    const adicionarCatalogo = async () => {
+        setErro('');
+        try {
+            const todos = await pb.collection('itens').getFullList({ filter: pb.filter('empresa = {:e}', { e: empresaId }) });
+            const existentes = new Set(todos.map((i) => String(i.nome || '').trim().toLowerCase()));
+            const faltando = CATALOGO_PADRAO.filter((i) => tipos.includes(i.tipo) && !existentes.has(i.nome.toLowerCase()));
+            if (!faltando.length) { window.alert('Todos os itens do catálogo básico já estão cadastrados.'); return; }
+            if (!window.confirm(`Adicionar ${faltando.length} itens do catálogo básico (${faltando.slice(0, 3).map((i) => i.nome).join(', ')}...)? Os preços são de exemplo e podem ser editados depois. Nada do que já existe é alterado.`)) return;
+            for (const item of faltando) {
+                // eslint-disable-next-line no-await-in-loop
+                await pb.collection('itens').create({ ...item, empresa: empresaId, codigo: '', imagem_url: '', ativo: true });
+            }
+            await registrarLog(empresaId, 'itens_importados', `${faltando.length} itens do catálogo básico`);
+            await carregar();
+        } catch (_) {
+            setErro('Não foi possível adicionar o catálogo básico.');
+        }
+    };
+
     const importar = async (arquivo) => {
         setErro('');
         try {
@@ -167,6 +187,7 @@ const ItensPage = ({ tipos, titulo, descricao }) => {
                     <>
                         <Botao variante="secundario" onClick={exportar}><Download className="h-4 w-4" /> Exportar CSV</Botao>
                         <Botao variante="secundario" onClick={() => arquivoRef.current?.click()}><Upload className="h-4 w-4" /> Importar CSV</Botao>
+                        <Botao variante="secundario" onClick={adicionarCatalogo}><Plus className="h-4 w-4" /> Catálogo básico</Botao>
                         <input ref={arquivoRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) importar(f); e.target.value = ''; }} />
                         <Botao onClick={novo}><Plus className="h-4 w-4" /> Novo cadastro</Botao>
                     </>

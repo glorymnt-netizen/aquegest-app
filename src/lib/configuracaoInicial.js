@@ -3,7 +3,7 @@ import pb from '@/lib/pocketbaseClient';
 
 // Catálogo padrão copiado para a empresa na primeira configuração
 // (catálogo básico de produtos e serviços).
-const CATALOGO_PADRAO = (() => {
+export const CATALOGO_PADRAO = (() => {
     const seed = [];
     [
         ['Anauger', 'SP-5', 2500, '5CV · 220V · 10 m³/h · AMT 50m · 3" · garantia 24 meses'],

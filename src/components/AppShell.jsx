@@ -112,7 +112,7 @@ const AppShell = ({ children }) => {
 
     return (
         <div className="min-h-screen bg-background">
-            <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col bg-sidebar lg:flex">
+            <aside className="no-print fixed inset-y-0 left-0 z-40 hidden w-64 flex-col bg-sidebar lg:flex">
                 {marca}
                 {nav}
                 {rodapeLateral}
@@ -134,15 +134,15 @@ const AppShell = ({ children }) => {
                 </div>
             )}
 
-            <div className="lg:pl-64">
-                <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-background/85 px-4 py-3 backdrop-blur lg:hidden">
+            <div className="lg:pl-64 print:pl-0">
+                <header className="no-print sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-background/85 px-4 py-3 backdrop-blur lg:hidden">
                     <button type="button" onClick={() => setAberto(true)} aria-label="Abrir menu" className="rounded-lg border border-border p-2">
                         <Menu className="h-5 w-5" />
                     </button>
                     <span className="flex-1 font-display font-semibold">AquaGest</span>
                     <StatusSync compacto />
                 </header>
-                <main className="mx-auto w-full max-w-[90rem] px-4 py-6 sm:px-6 lg:px-8 lg:py-10">{children}</main>
+                <main className="mx-auto w-full max-w-[90rem] px-4 py-6 sm:px-6 lg:px-8 lg:py-10 print:p-0">{children}</main>
             </div>
         </div>
     );
