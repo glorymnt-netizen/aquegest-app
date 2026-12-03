@@ -22,6 +22,16 @@ service cloud.firestore {
         || (request.resource.data.get('excluido', false) == true && (resource == null || resource.data.get('excluido', false) != true));
     }
 
+    function mudou() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function snap(d, k) { return d.get('snapshot', {}).get(k, 0); }
+    function mudouDesconto() {
+      return snap(request.resource.data, 'desconto_pct') != snap(resource.data, 'desconto_pct')
+        || snap(request.resource.data, 'imposto_pct') != snap(resource.data, 'imposto_pct');
+    }
+    function aprovando() {
+      return request.resource.data.get('status', '') == 'aprovado' && resource.data.get('status', '') != 'aprovado';
+    }
+
     // Ponteiro conta -> empresa
     match /usuarios/{uid} {
       allow read: if logado() && request.auth.uid == uid;
@@ -48,17 +58,34 @@ service cloud.firestore {
 
       match /orcamentos/{id} {
         allow read: if membro(eid);
-        allow create: if pode(eid, 'orcamentos', 'criar');
-        allow update: if excluindo() ? pode(eid, 'orcamentos', 'excluir')
-          : (pode(eid, 'orcamentos', 'editar') || pode(eid, 'orcamentos', 'status') || pode(eid, 'orcamentos', 'enviar') || pode(eid, 'orcamentos', 'aprovar'));
+        allow create: if pode(eid, 'orcamentos', 'criar')
+          && (request.resource.data.get('status', 'rascunho') != 'aprovado' || pode(eid, 'orcamentos', 'aprovar'));
+        allow update: if excluindo() ? pode(eid, 'orcamentos', 'excluir') : (
+          // aprovar exige a permissão "Marcar OS como aprovada"
+          (!aprovando() || pode(eid, 'orcamentos', 'aprovar'))
+          // desconto e imposto exigem a permissão de desconto
+          && (!mudouDesconto() || pode(eid, 'orcamentos', 'descontos'))
+          && (
+            pode(eid, 'orcamentos', 'editar')
+            // só a situação
+            || (mudou().hasOnly(['status', 'updated', '_srv', '_excluido'])
+                && (pode(eid, 'orcamentos', 'status') || (aprovando() && pode(eid, 'orcamentos', 'aprovar'))
+                    || (request.resource.data.get('status', '') == 'enviado' && pode(eid, 'orcamentos', 'enviar'))))
+            // código do link do cliente, criado ao abrir a OS
+            || (mudou().hasOnly(['token', 'updated', '_srv', '_excluido']) && resource.data.get('token', '') == '' && membro(eid))
+          ));
       }
 
       match /itens/{id} {
         allow read: if membro(eid);
-        allow create: if (request.resource.data.get('tipo', '') == 'bomba' ? pode(eid, 'bombas', 'criar') : pode(eid, 'produtos', 'criar'));
+        allow create: if (request.resource.data.get('tipo', '') == 'bomba'
+            ? pode(eid, 'bombas', 'criar') && (request.resource.data.get('preco', 0) in [0, null, ''] || pode(eid, 'bombas', 'preco') || pode(eid, 'catalogo', 'importar'))
+            : pode(eid, 'produtos', 'criar') && (request.resource.data.get('preco', 0) in [0, null, ''] || pode(eid, 'produtos', 'preco') || pode(eid, 'catalogo', 'importar')));
         allow update: if excluindo()
           ? (resource.data.get('tipo', '') == 'bomba' ? pode(eid, 'bombas', 'excluir') : pode(eid, 'produtos', 'excluir'))
-          : (resource.data.get('tipo', '') == 'bomba' ? pode(eid, 'bombas', 'editar') : pode(eid, 'produtos', 'editar'));
+          : (resource.data.get('tipo', '') == 'bomba'
+              ? pode(eid, 'bombas', 'editar') && (!mudou().hasAny(['preco']) || pode(eid, 'bombas', 'preco'))
+              : pode(eid, 'produtos', 'editar') && (!mudou().hasAny(['preco']) || pode(eid, 'produtos', 'preco')));
       }
 
       match /regras_preco/{id} {

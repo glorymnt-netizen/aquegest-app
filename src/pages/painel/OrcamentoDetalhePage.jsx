@@ -209,7 +209,7 @@ const OrcamentoDetalhePage = () => {
 
 
     const alterarStatus = async (status) => {
-        if (!podeAlterarStatus) { setErro('Você não possui permissão para alterar o status.'); return; }
+        if (!podeAlterarStatus && !(podeAprovar && status === 'aprovado')) { setErro('Você não possui permissão para alterar o status.'); return; }
         if (status === 'aprovado' && !podeAprovar) { setErro('Você não possui permissão para aprovar OS.'); return; }
         try {
             const atualizado = await pb.collection('orcamentos').update(orcamento.id, { status });
@@ -314,9 +314,9 @@ const OrcamentoDetalhePage = () => {
                 <Cartao>
                     <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Situação</p>
                     <div className="mt-2"><Etiqueta classe={STATUS[orcamento.status]?.classe}>{STATUS[orcamento.status]?.label}</Etiqueta></div>
-                    {podeAlterarStatus && (
+                    {(podeAlterarStatus || (podeAprovar && orcamento.status !== 'aprovado')) && (
                         <Selecao className="mt-4" value={orcamento.status} onChange={(e) => alterarStatus(e.target.value)}>
-                            {Object.keys(STATUS).filter((k) => k !== 'aprovado' || podeAprovar || orcamento.status === 'aprovado').map((k) => <option key={k} value={k}>{STATUS[k].label}</option>)}
+                            {Object.keys(STATUS).filter((k) => (podeAlterarStatus || k === orcamento.status || k === 'aprovado') && (k !== 'aprovado' || podeAprovar || orcamento.status === 'aprovado')).map((k) => <option key={k} value={k}>{STATUS[k].label}</option>)}
                         </Selecao>
                     )}
                     {orcamento.resposta_cliente && (

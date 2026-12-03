@@ -9,6 +9,11 @@ if (typeof window !== 'undefined') {
         .catch(() => {});
 }
 
+// Só para os testes automáticos (com o emulador ligado): deixa o banco acessível ao robô de testes.
+try {
+    if (typeof window !== 'undefined' && localStorage.getItem('aquegest_emulador') === '1') window.__aquegestPb = pocketbaseClient;
+} catch (_) { /* ignorar */ }
+
 export default pocketbaseClient;
 
 export { pocketbaseClient };
