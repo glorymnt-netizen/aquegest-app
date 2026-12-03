@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet';
+import { useSearchParams } from 'react-router-dom';
 import { Download, History, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import pb from '@/lib/pocketbaseClient';
 import { useAuth } from '@/contexts/AuthContext';
@@ -29,7 +30,8 @@ const ClientesPage = () => {
     const [erro, setErro] = useState('');
     const [busca, setBusca] = useState('');
     const [filtroUF, setFiltroUF] = useState('todos');
-    const [form, setForm] = useState(null);
+    const [parametros] = useSearchParams();
+    const [form, setForm] = useState(() => (parametros.get('novo') === '1' ? { ...vazio } : null));
     const [salvando, setSalvando] = useState(false);
     const [historico, setHistorico] = useState(null);
 

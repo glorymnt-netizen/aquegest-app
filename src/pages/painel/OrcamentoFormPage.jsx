@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { SITUACOES_ATENDIMENTO, TIPOS_OS, tipoDaOS } from '@/lib/tiposOS';
-import { Plus, Save, Send, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Plus, Save, Send, Trash2 } from 'lucide-react';
 import pb from '@/lib/pocketbaseClient';
 import { useAuth } from '@/contexts/AuthContext';
 import AppShell from '@/components/AppShell';
@@ -232,6 +232,15 @@ const OrcamentoFormPage = () => {
         );
     }
 
+    const passos = [
+        { chave: 'orcamento', rotulo: 'Cliente e serviços', feito: Boolean(form.cliente) },
+        ...(form.tipo_os === 'perfuracao' && podeModoTecnico ? [{ chave: 'tecnico', rotulo: 'Dados do poço', feito: Object.values(form.tecnico || {}).some(Boolean) }] : []),
+        { chave: 'fotos', rotulo: `Fotos${form.fotos?.length ? ` (${form.fotos.length})` : ''}`, feito: Boolean(form.fotos?.length) },
+        { chave: 'assinatura', rotulo: 'Assinatura', feito: Boolean(form.assinatura_cliente?.data) },
+    ];
+    const indicePasso = Math.max(0, passos.findIndex((p) => p.chave === aba));
+    const irPara = (chave) => { setAba(chave); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+
     return (
         <AppShell>
             <Helmet>
@@ -241,7 +250,7 @@ const OrcamentoFormPage = () => {
 
             <TituloPagina
                 titulo={id ? `Editar OS ${form.numero || ''}` : `Criar ${TIPOS_OS[form.tipo_os].rotulo}`}
-                descricao="Os valores são recalculados automaticamente conforme as regras de preço da empresa."
+                descricao="Siga os passos abaixo. Você pode salvar a qualquer momento e continuar depois."
                 acoes={
                     <>
                         <Botao variante="secundario" onClick={() => salvar('rascunho')} disabled={salvando}>
@@ -270,25 +279,24 @@ const OrcamentoFormPage = () => {
                 ))}
             </div>
 
-            {(
-                <div className="sticky top-0 z-10 mb-5 flex flex-wrap gap-2 border-b border-border bg-background">
-                    {[
-                        { chave: 'orcamento', rotulo: 'Dados da OS' },
-                        ...(form.tipo_os === 'perfuracao' ? [{ chave: 'tecnico', rotulo: 'Dados técnicos do poço' }] : []),
-                        { chave: 'fotos', rotulo: `Fotos${form.fotos?.length ? ` (${form.fotos.length})` : ''}` },
-                        { chave: 'assinatura', rotulo: `Assinatura${form.assinatura_cliente?.data ? ' ✓' : ''}` },
-                    ].map((t) => (
+            <div className="no-print sticky top-[57px] z-20 -mx-4 mb-5 overflow-x-auto border-b border-border bg-background/95 px-4 backdrop-blur lg:top-0 lg:mx-0 lg:px-0">
+                <div className="flex min-w-max gap-1">
+                    {passos.map((t, i) => (
                         <button
                             key={t.chave}
                             type="button"
-                            onClick={() => setAba(t.chave)}
-                            className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${aba === t.chave ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+                            data-passo={t.chave}
+                            onClick={() => irPara(t.chave)}
+                            className={`-mb-px flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-medium transition-colors ${aba === t.chave ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
                         >
+                            <span className={`grid h-6 w-6 place-items-center rounded-full text-xs font-semibold ${aba === t.chave ? 'bg-primary text-primary-foreground' : t.feito ? 'bg-emerald-500 text-white' : 'bg-muted text-muted-foreground'}`}>
+                                {t.feito && aba !== t.chave ? <Check className="h-3.5 w-3.5" /> : i + 1}
+                            </span>
                             {t.rotulo}
                         </button>
                     ))}
                 </div>
-            )}
+            </div>
 
             <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr] lg:items-start">
                 <div className={`space-y-5 ${aba !== 'orcamento' ? 'hidden' : ''}`}>
@@ -483,6 +491,16 @@ const OrcamentoFormPage = () => {
                         <Botao variante="secundario" onClick={() => salvar('rascunho')} disabled={salvando}><Plus className="h-4 w-4" /> Salvar como rascunho</Botao>
                     </div>
                 </Cartao>
+            </div>
+            <div className="no-print mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
+                {indicePasso > 0 ? (
+                    <Botao variante="secundario" onClick={() => irPara(passos[indicePasso - 1].chave)}><ArrowLeft className="h-4 w-4" /> Voltar</Botao>
+                ) : <span />}
+                {indicePasso < passos.length - 1 ? (
+                    <Botao onClick={() => irPara(passos[indicePasso + 1].chave)}>Próximo: {passos[indicePasso + 1].rotulo} <ArrowRight className="h-4 w-4" /></Botao>
+                ) : (
+                    <Botao onClick={() => salvar('rascunho')} disabled={salvando}><Save className="h-4 w-4" /> {salvando ? 'Salvando...' : 'Salvar OS'}</Botao>
+                )}
             </div>
         </AppShell>
     );

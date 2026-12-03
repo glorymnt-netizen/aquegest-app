@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { Link } from 'react-router-dom';
-import { BadgeCheck, FileText, Plus, TrendingUp, UserSquare2 } from 'lucide-react';
+import { BadgeCheck, ChevronRight, ClipboardList, FileText, Plus, TrendingUp, UserPlus, UserSquare2, Wrench } from 'lucide-react';
+import { TIPOS_OS, tipoDaOS } from '@/lib/tiposOS';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import pb from '@/lib/pocketbaseClient';
 import { useAuth } from '@/contexts/AuthContext';
@@ -13,7 +14,9 @@ import { STATUS, dataHoraBR, moeda } from '@/lib/orcamentos';
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 
 const DashboardPage = () => {
-    const { empresa, user, carregandoEmpresa, erroEmpresa } = useAuth();
+    const { empresa, user, carregandoEmpresa, erroEmpresa, temPermissao, papel } = useAuth();
+    const gestor = ['admin', 'gerente', 'superadmin'].includes(papel);
+    const verValores = temPermissao('dashboard.financeiro');
     const empresaId = empresa?.id || user?.empresa || null;
     const [orcamentos, setOrcamentos] = useState([]);
     const [clientes, setClientes] = useState(0);
@@ -67,22 +70,37 @@ const DashboardPage = () => {
     return (
         <AppShell>
             <Helmet>
-                <title>Dashboard da empresa | AquaGest</title>
+                <title>Início | AquaGest</title>
                 <meta name="description" content="Indicadores de orçamentos, clientes e valores aprovados da sua empresa de poços artesianos." />
             </Helmet>
 
             <TituloPagina
                 titulo={`Olá, ${(user?.nome || user?.email || '').split(' ')[0]}`}
-                descricao={empresa ? `${empresa.nome} · plano ${empresa.plano || 'não definido'} · status ${empresa.status || '—'}` : carregandoEmpresa ? 'Carregando dados da empresa...' : 'Nenhuma empresa vinculada ao seu usuário.'}
-                acoes={
-                    <Link
-                        to="/painel/orcamentos/novo"
-                        className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-transform active:scale-[0.98]"
-                    >
-                        <Plus className="h-4 w-4" /> Criar OS
-                    </Link>
-                }
+                descricao={empresa ? `${empresa.nome} · O que você quer fazer agora?` : carregandoEmpresa ? 'Carregando dados da empresa...' : 'Nenhuma empresa vinculada ao seu usuário.'}
             />
+
+            <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <Link to="/painel/orcamentos/novo?tipo=perfuracao" className="group flex items-center gap-4 rounded-2xl bg-primary p-5 text-primary-foreground shadow-sm transition active:scale-[0.98]">
+                    <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-white/15"><ClipboardList className="h-6 w-6" /></span>
+                    <span className="flex-1"><span className="block font-display text-lg font-semibold">Nova OSP</span><span className="text-sm opacity-85">Perfuração de poço novo</span></span>
+                    <ChevronRight className="h-5 w-5 opacity-70" />
+                </Link>
+                <Link to="/painel/orcamentos/novo?tipo=assistencia" className="group flex items-center gap-4 rounded-2xl bg-amber-500 p-5 text-white shadow-sm transition active:scale-[0.98]">
+                    <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-white/20"><Wrench className="h-6 w-6" /></span>
+                    <span className="flex-1"><span className="block font-display text-lg font-semibold">Nova OSA</span><span className="text-sm opacity-90">Assistência / manutenção</span></span>
+                    <ChevronRight className="h-5 w-5 opacity-70" />
+                </Link>
+                <Link to="/painel/orcamentos" className="flex items-center gap-4 rounded-2xl border border-border bg-card p-5 shadow-sm transition active:scale-[0.98]">
+                    <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><FileText className="h-6 w-6" /></span>
+                    <span className="flex-1"><span className="block font-display text-lg font-semibold">Ver as OS</span><span className="text-sm text-muted-foreground">Abrir, editar e enviar</span></span>
+                    <ChevronRight className="h-5 w-5 text-muted-foreground" />
+                </Link>
+                <Link to="/painel/clientes?novo=1" className="flex items-center gap-4 rounded-2xl border border-border bg-card p-5 shadow-sm transition active:scale-[0.98]">
+                    <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><UserPlus className="h-6 w-6" /></span>
+                    <span className="flex-1"><span className="block font-display text-lg font-semibold">Novo cliente</span><span className="text-sm text-muted-foreground">Cadastrar quem vai ser atendido</span></span>
+                    <ChevronRight className="h-5 w-5 text-muted-foreground" />
+                </Link>
+            </div>
 
             <Erro mensagem={erro || erroEmpresa} />
 
@@ -96,6 +114,7 @@ const DashboardPage = () => {
                 <Esqueleto linhas={8} />
             ) : (
                 <>
+                    {(gestor && verValores) && (<>
                     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                         <Estatistica rotulo="Clientes cadastrados" valor={clientes} icone={UserSquare2} />
                         <Estatistica rotulo="Orçamentos" valor={orcamentos.length} icone={FileText} />
@@ -139,26 +158,28 @@ const DashboardPage = () => {
                         </Cartao>
                     </div>
 
+                    </>)}
+
                     <div className="mt-6"><MapaOperacao orcamentos={orcamentos} /></div>
 
                     <Cartao className="mt-6">
-                        <h2 className="font-display text-base font-semibold">Atividades recentes</h2>
+                        <h2 className="font-display text-base font-semibold">Últimas OS</h2>
                         {orcamentos.length === 0 ? (
-                            <p className="mt-4 text-sm text-muted-foreground">Nenhum orçamento criado ainda.</p>
+                            <p className="mt-4 text-sm text-muted-foreground">Nenhuma OS criada ainda. Toque em "Nova OSP" ou "Nova OSA" para começar.</p>
                         ) : (
                             <ul className="mt-4 divide-y divide-border">
                                 {orcamentos.slice(0, 8).map((o) => (
                                     <li key={o.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                                         <div>
                                             <Link to={`/painel/orcamentos/${o.id}`} className="text-sm font-medium text-foreground hover:text-primary">
-                                                Orçamento {o.numero}
+                                                {TIPOS_OS[tipoDaOS(o)].sigla} {o.numero} · {o.snapshot?.cliente?.nome || o.expand?.cliente?.nome || 'Cliente'}
                                             </Link>
                                             <p className="text-xs text-muted-foreground">
                                                 {o.cidade || '—'} · {dataHoraBR(o.created)} · {o.criado_por || '—'}
                                             </p>
                                         </div>
                                         <div className="flex items-center gap-3">
-                                            <span className="font-num text-sm">{moeda(o.total)}</span>
+                                            {verValores && <span className="font-num text-sm">{moeda(o.total)}</span>}
                                             <Etiqueta classe={STATUS[o.status]?.classe}>{STATUS[o.status]?.label || o.status}</Etiqueta>
                                         </div>
                                     </li>

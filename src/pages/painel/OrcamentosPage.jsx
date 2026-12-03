@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ClipboardList, Download, Eye, Pencil, Plus, Search, Trash2, Wrench } from 'lucide-react';
 import pb from '@/lib/pocketbaseClient';
 import { useAuth } from '@/contexts/AuthContext';
@@ -23,7 +23,9 @@ const OrcamentosPage = () => {
     const [carregando, setCarregando] = useState(true);
     const [erro, setErro] = useState('');
     const [tipo, setTipo] = useState('todos');
-    const [escolher, setEscolher] = useState(false);
+    const [parametros, setParametros] = useSearchParams();
+    const [escolher, setEscolher] = useState(parametros.get('criar') === '1');
+    useEffect(() => { if (parametros.get('criar') === '1') { setEscolher(true); setParametros({}, { replace: true }); } }, [parametros, setParametros]);
     const navigate = useNavigate();
     const [busca, setBusca] = useState('');
     const [status, setStatus] = useState('todos');
@@ -104,7 +106,7 @@ const OrcamentosPage = () => {
 
             <TituloPagina
                 titulo="Ordens de serviço"
-                descricao="Todas as OS (OSP de perfuração e OSA de assistência): rascunhos, enviadas, aprovadas e recusadas em um só lugar."
+                descricao="Todas as OSP (perfuração) e OSA (assistência). Toque em uma OS para abrir."
                 acoes={
                     <>
                         {podeExportar && <Botao variante="secundario" onClick={exportar}><Download className="h-4 w-4" /> Exportar CSV</Botao>}

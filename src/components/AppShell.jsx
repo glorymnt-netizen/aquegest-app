@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
     Building2,
     DatabaseBackup,
@@ -10,6 +10,7 @@ import {
     KeyRound,
     LayoutDashboard,
     LogOut,
+    Plus,
     Menu,
     Package,
     Settings,
@@ -23,7 +24,7 @@ import { cn } from '@/lib/utils';
 import StatusSync from '@/components/StatusSync';
 
 const menuEmpresa = [
-    { to: '/painel', rotulo: 'Dashboard', icone: LayoutDashboard, permissao: 'dashboard.visualizar' },
+    { to: '/painel', rotulo: 'Início', icone: LayoutDashboard, permissao: 'dashboard.visualizar' },
     { to: '/painel/orcamentos', rotulo: 'Ordens de serviço (OS)', icone: FileText, permissao: 'orcamentos.visualizar' },
     { to: '/painel/clientes', rotulo: 'Clientes', icone: UserSquare2, permissao: 'clientes.visualizar' },
     { to: '/painel/produtos', rotulo: 'Produtos e serviços', icone: Package, permissao: 'produtos.visualizar' },
@@ -47,6 +48,7 @@ const AppShell = ({ children }) => {
     const { user, empresa, isSuper, temPermissao, logout } = useAuth();
     const [aberto, setAberto] = useState(false);
     const navigate = useNavigate();
+    const local = useLocation();
 
     const itens = isSuper
         ? menuSuper
@@ -139,11 +141,45 @@ const AppShell = ({ children }) => {
                     <button type="button" onClick={() => setAberto(true)} aria-label="Abrir menu" className="rounded-lg border border-border p-2">
                         <Menu className="h-5 w-5" />
                     </button>
-                    <span className="flex-1 font-display font-semibold">AquaGest</span>
+                    {empresa?.logo_url ? (
+                        <img src={empresa.logo_url} alt="" className="h-8 w-8 rounded-md bg-white object-contain" />
+                    ) : null}
+                    <span className="flex-1 truncate font-display font-semibold">{empresa?.nome || 'AquaGest'}</span>
                     <StatusSync compacto />
                 </header>
-                <main className="mx-auto w-full max-w-[90rem] px-4 py-6 sm:px-6 lg:px-8 lg:py-10 print:p-0">{children}</main>
+                <main className="mx-auto w-full max-w-[90rem] px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:py-10 print:p-0">{children}</main>
             </div>
+
+            {!isSuper && (
+                <nav className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+                    <div className="mx-auto grid max-w-md grid-cols-5 items-end">
+                        {[
+                            { to: '/painel', rotulo: 'Início', icone: LayoutDashboard, exato: true },
+                            { to: '/painel/orcamentos', rotulo: 'OS', icone: FileText },
+                            { novo: true },
+                            { to: '/painel/clientes', rotulo: 'Clientes', icone: UserSquare2 },
+                            { menu: true, rotulo: 'Menu', icone: Menu },
+                        ].map((b, i) => {
+                            if (b.novo) {
+                                return (
+                                    <Link key={i} to="/painel/orcamentos?criar=1" aria-label="Criar OS" className="-mt-5 flex flex-col items-center gap-1 pb-2 text-[11px] font-medium text-primary">
+                                        <span className="grid h-14 w-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg ring-4 ring-background"><Plus className="h-7 w-7" /></span>
+                                        Criar OS
+                                    </Link>
+                                );
+                            }
+                            const Icone = b.icone;
+                            const ativo = b.to && (b.exato ? local.pathname === b.to : local.pathname.startsWith(b.to));
+                            const cls = `flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium ${ativo ? 'text-primary' : 'text-muted-foreground'}`;
+                            return b.menu ? (
+                                <button key={i} type="button" onClick={() => setAberto(true)} className={cls}><Icone className="h-6 w-6" />{b.rotulo}</button>
+                            ) : (
+                                <Link key={i} to={b.to} className={cls}><Icone className="h-6 w-6" />{b.rotulo}</Link>
+                            );
+                        })}
+                    </div>
+                </nav>
+            )}
         </div>
     );
 };
