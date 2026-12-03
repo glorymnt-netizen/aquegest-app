@@ -420,6 +420,17 @@ const DocumentoOrcamento = ({ orcamento, modelo = 'moderno', qr }) => {
                     {orcamento.assistencia.servico && <div className="mt-3"><p className="text-black/50">Serviço executado</p><p className="whitespace-pre-wrap">{orcamento.assistencia.servico}</p></div>}
                 </section>
             )}
+            {orcamento.assinatura_cliente?.data && (
+                <section className="mt-8 break-inside-avoid text-[11px]">
+                    <div className="mx-auto w-72 text-center">
+                        <img src={orcamento.assinatura_cliente.data} alt="Assinatura do cliente" className="mx-auto h-24 w-full object-contain" />
+                        <div className="border-t border-black/60 pt-1">
+                            <p className="font-semibold">{orcamento.assinatura_cliente.nome || cliente?.nome || 'Cliente'}</p>
+                            <p className="text-black/60">Assinatura do cliente{orcamento.assinatura_cliente.quando ? ` · ${dataBR(orcamento.assinatura_cliente.quando)}` : ''}</p>
+                        </div>
+                    </div>
+                </section>
+            )}
             {Array.isArray(orcamento.fotos) && orcamento.fotos.length > 0 && (
                 <section className="mt-8 break-inside-avoid">
                     <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide" style={{ color: cor }}>Registro fotográfico</h3>

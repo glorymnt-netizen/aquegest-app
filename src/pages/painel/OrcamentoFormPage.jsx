@@ -11,6 +11,7 @@ import { calcularOrcamento, gerarToken, moeda, notificar, proximoNumero, registr
 import { formatarWhatsapp } from '@/lib/permissoes';
 import CamposTecnicos from '@/components/painel/CamposTecnicos';
 import FotosPoco from '@/components/painel/FotosPoco';
+import AssinaturaCliente from '@/components/painel/AssinaturaCliente';
 import LocalizacaoPoco from '@/components/painel/LocalizacaoPoco';
 import OrganizadorCategorias, { subtotalCategoria } from '@/components/painel/OrganizadorCategorias';
 
@@ -40,7 +41,7 @@ const OrcamentoFormPage = () => {
     const [form, setForm] = useState({
         cliente: '', tipo_poco: TIPOS_POCO[0], tipo_solo: TIPOS_SOLO[0], profundidade: 80,
         distancia: 0, cidade: '', estado: 'GO', observacoes: '', desconto_pct: 0, imposto_pct: 0,
-        usar_regras: true, linhas: [], tecnico: {}, categorias: [], fotos: [], latitude: '', longitude: '', tipo_os: tipoInicial, modelo_pdf: '', assistencia: {},
+        usar_regras: true, linhas: [], tecnico: {}, categorias: [], fotos: [], latitude: '', longitude: '', tipo_os: tipoInicial, modelo_pdf: '', assistencia: {}, assinatura_cliente: null,
     });
 
     useEffect(() => {
@@ -75,6 +76,7 @@ const OrcamentoFormPage = () => {
                         latitude: o.latitude ?? '', longitude: o.longitude ?? '',
                         tipo_os: tipoDaOS(o), modelo_pdf: o.modelo_pdf || '',
                         assistencia: o.assistencia && typeof o.assistencia === 'object' ? o.assistencia : {},
+                        assinatura_cliente: o.assinatura_cliente?.data ? o.assinatura_cliente : null,
                         numero: o.numero, token: o.token, status: o.status,
                     });
                 } else if (rg) {
@@ -171,6 +173,7 @@ const OrcamentoFormPage = () => {
                 imposto: calculo.imposto,
                 total: calculo.total,
                 tipo_os: form.tipo_os,
+                assinatura_cliente: form.assinatura_cliente || null,
                 assistencia: form.tipo_os === 'assistencia' ? { tecnico: user?.nome || '', ...(form.assistencia || {}) } : {},
                 modelo_pdf: form.modelo_pdf || emp.modelo_pdf || 'moderno',
                 criado_por: user?.nome || user?.email || '',
@@ -273,6 +276,7 @@ const OrcamentoFormPage = () => {
                         { chave: 'orcamento', rotulo: 'Dados da OS' },
                         ...(form.tipo_os === 'perfuracao' ? [{ chave: 'tecnico', rotulo: 'Dados técnicos do poço' }] : []),
                         { chave: 'fotos', rotulo: `Fotos${form.fotos?.length ? ` (${form.fotos.length})` : ''}` },
+                        { chave: 'assinatura', rotulo: `Assinatura${form.assinatura_cliente?.data ? ' ✓' : ''}` },
                     ].map((t) => (
                         <button
                             key={t.chave}
@@ -399,6 +403,12 @@ const OrcamentoFormPage = () => {
                         <AreaTexto className="mt-4" {...campo('observacoes')} placeholder="Condições de acesso, prazos, detalhes técnicos do poço..." />
                     </Cartao>
                 </div>
+
+                {aba === 'assinatura' && (
+                    <div className="space-y-5">
+                        <AssinaturaCliente valor={form.assinatura_cliente} onChange={(v) => setForm((f) => ({ ...f, assinatura_cliente: v }))} />
+                    </div>
+                )}
 
                 {aba === 'fotos' && (
                     <div className="space-y-5">
