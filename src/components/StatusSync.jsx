@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CloudOff, Loader2, RefreshCw, CheckCircle2, AlertTriangle, KeyRound } from 'lucide-react';
-import { aoMudarSituacao, entrar, sincronizar } from '@/lib/sync';
+import { aoMudarSituacao, entrar, sincronizar, tentarRecusadosDeNovo } from '@/lib/sync';
 import { aoAlterarDados } from '@/lib/localDb';
 import { useAuth } from '@/contexts/AuthContext';
 import { Botao, Entrada, Erro, Modal } from '@/components/painel/Ui';
@@ -57,12 +57,16 @@ const StatusSync = ({ compacto = false }) => {
     } else if (s.erro) {
         icone = <AlertTriangle className="h-4 w-4 text-amber-400" />;
         texto = s.erro;
+    } else if (s.recusados) {
+        icone = <AlertTriangle className="h-4 w-4 text-amber-400" />;
+        texto = `${s.recusados} alteração(ões) não aceita(s) pela nuvem · tocar para tentar de novo`;
     } else if (s.pendentes) {
         texto = `${s.pendentes} alteração(ões) para enviar`;
     }
 
     const clicar = () => {
         if (s.precisaEntrar) setPedirSenha(true);
+        else if (s.recusados) tentarRecusadosDeNovo();
         else sincronizar();
     };
 

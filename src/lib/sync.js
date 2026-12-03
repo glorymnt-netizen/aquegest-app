@@ -97,6 +97,7 @@ export const obterSituacao = () => ({
     disponivel: SINCRONIZACAO_DISPONIVEL,
     ativa: syncAtiva(),
     pendentes: syncAtiva() ? contarPendentes() : 0,
+    recusados: syncAtiva() ? contarRecusados() : 0,
     ultimo: estado.ultimo,
     online: typeof navigator === 'undefined' ? true : navigator.onLine,
     precisaEntrar: syncAtiva() && authPronto && !conectado(),
@@ -114,6 +115,31 @@ export const aoMudarSituacao = (cb) => {
 };
 
 // ------------------------------------------------------------ utilidades
+
+// Uma operação na nuvem que não responde em 45 s é tratada como internet ruim:
+// o ciclo termina, o indicador para de girar e tentamos de novo depois.
+const PRAZO_MS = 45000;
+const comPrazo = (fn, ...args) => {
+    let timer;
+    const prazo = new Promise((_, rej) => {
+        timer = setTimeout(() => rej(Object.assign(new Error('prazo'), { code: 'deadline-exceeded' })), PRAZO_MS);
+    });
+    return Promise.race([fn(...args), prazo]).finally(() => clearTimeout(timer));
+};
+const contarRecusados = () => COLECOES_REMOTAS.reduce((n, col) => n + interno.lista(col).filter((r) => r._erroSync).length, 0);
+
+// Tenta enviar de novo o que a nuvem recusou antes.
+export async function tentarRecusadosDeNovo() {
+    for (const col of COLECOES_REMOTAS) {
+        for (const r of interno.lista(col).filter((x) => x._erroSync)) {
+            const novo = { ...r, _pendente: true };
+            delete novo._erroSync;
+            // eslint-disable-next-line no-await-in-loop
+            await interno.salvar(col, novo);
+        }
+    }
+    return sincronizar();
+}
 
 const ehErroDeRede = (err) =>
     ['unavailable', 'auth/network-request-failed', 'deadline-exceeded'].includes(err?.code) || !navigator.onLine;
@@ -153,7 +179,7 @@ async function enviarFotos(rec) {
     for (const f of rec.fotos || []) {
         if (!f?.data || enviadas.includes(f.id)) continue;
         // eslint-disable-next-line no-await-in-loop
-        await setDoc(refDoc('fotos', f.id), { orcamento: rec.id, data: f.data, criado: f.criado || '', _srv: serverTimestamp() });
+        await comPrazo(setDoc, refDoc('fotos', f.id), { orcamento: rec.id, data: f.data, criado: f.criado || '', _srv: serverTimestamp() });
         enviadas.push(f.id);
         estado.fotosEnviadas[rec.id] = enviadas;
         salvarEstado();
@@ -170,20 +196,20 @@ async function enviarPendentes() {
                 if (col === 'orcamentos') await enviarFotos(rec);
                 if (col === 'empresas') {
                     // eslint-disable-next-line no-await-in-loop
-                    await setDoc(doc(db, 'empresas', estado.empresa), { ...limparParaEnvio(col, rec), _srv: serverTimestamp() }, { merge: true });
+                    await comPrazo(setDoc, doc(db, 'empresas', estado.empresa), { ...limparParaEnvio(col, rec), _srv: serverTimestamp() }, { merge: true });
                 } else if (col === 'users' && !PAPEIS.includes(rec.papel)) {
                     // perfil vazio/inválido neste aparelho: não apaga o perfil que está na empresa
                     const dados = { ...limparParaEnvio(col, rec), _excluido: false, _srv: serverTimestamp() };
                     delete dados.papel;
                     // eslint-disable-next-line no-await-in-loop
-                    await setDoc(refDoc(col, rec.id), dados, { merge: true });
+                    await comPrazo(setDoc, refDoc(col, rec.id), dados, { merge: true });
                 } else {
                     // eslint-disable-next-line no-await-in-loop
-                    await setDoc(refDoc(col, rec.id), { ...limparParaEnvio(col, rec), _excluido: false, _srv: serverTimestamp() });
+                    await comPrazo(setDoc, refDoc(col, rec.id), { ...limparParaEnvio(col, rec), _excluido: false, _srv: serverTimestamp() });
                 }
                 if (col === 'users' && rec.uid && PAPEIS.includes(rec.papel) && ['admin', 'gerente'].includes(pb.authStore.record?.papel)) {
                     // eslint-disable-next-line no-await-in-loop
-                    await setDoc(refDoc('membros', rec.uid), { papel: PAPEIS.includes(rec.papel) ? rec.papel : 'funcionario', ativo: rec.ativo !== false, email: rec.email, usuario: rec.id, permissoes: permissoesEfetivas(rec) });
+                    await comPrazo(setDoc, refDoc('membros', rec.uid), { papel: PAPEIS.includes(rec.papel) ? rec.papel : 'funcionario', ativo: rec.ativo !== false, email: rec.email, usuario: rec.id, permissoes: permissoesEfetivas(rec) });
                 }
                 const atual = interno.obter(col, rec.id);
                 if (atual && atual.updated === rec.updated) {
@@ -205,7 +231,7 @@ async function enviarPendentes() {
         if (COLECOES_REMOTAS.includes(ex.col) && ex.col !== 'empresas') {
             try {
                 // eslint-disable-next-line no-await-in-loop
-                await setDoc(refDoc(ex.col, ex.rid), { id: ex.rid, _excluido: true, _srv: serverTimestamp() });
+                await comPrazo(setDoc, refDoc(ex.col, ex.rid), { id: ex.rid, _excluido: true, _srv: serverTimestamp() });
             } catch (err) {
                 if (ehErroDeRede(err)) throw err;
             }
@@ -224,11 +250,11 @@ async function receberColecao(col) {
     const base = col === 'empresas' ? null : refCol(col);
     let docs;
     if (col === 'empresas') {
-        const d = await getDoc(doc(db, 'empresas', estado.empresa));
+        const d = await comPrazo(getDoc, doc(db, 'empresas', estado.empresa));
         docs = d.exists() ? [d] : [];
     } else {
         const q = marca ? query(base, where('_srv', '>', Timestamp.fromMillis(Number(marca)))) : base;
-        docs = (await getDocs(q)).docs;
+        docs = (await comPrazo(getDocs, q)).docs;
     }
     let mudou = false;
     let maior = Number(marca || 0);
@@ -236,9 +262,13 @@ async function receberColecao(col) {
         const r = d.data();
         const ms = r._srv?.toMillis ? r._srv.toMillis() : 0;
         if (ms > maior) maior = ms;
+        // a empresa vem sempre inteira: só conta como novidade se mudou desde a última vez
+        if (col === 'empresas' && marca && ms && ms <= Number(marca)) continue;
         const id = col === 'empresas' ? estado.empresa : d.id;
         const local = interno.obter(col, id);
         if (local?._pendente) continue;
+        // é a mesma versão que já está no aparelho (por exemplo, o que este aparelho acabou de enviar)
+        if (local && !r._excluido && r.updated && local.updated === r.updated && col !== 'users') continue;
         if (r._excluido) {
             if (local) {
                 // eslint-disable-next-line no-await-in-loop
@@ -265,7 +295,7 @@ async function receberColecao(col) {
                 let data = fotosLocais.get(meta.id)?.data;
                 if (!data) {
                     // eslint-disable-next-line no-await-in-loop
-                    const fd = await getDoc(refDoc('fotos', meta.id));
+                    const fd = await comPrazo(getDoc, refDoc('fotos', meta.id));
                     data = fd.exists() ? fd.data().data : '';
                 }
                 if (data) fotos.push({ ...meta, data });
@@ -326,7 +356,10 @@ export function sincronizar() {
             situacao = { ...situacao, erro: '' };
             if (mudou) interno.avisar('*', 'sync', null);
         } catch (err) {
-            situacao = { ...situacao, erro: ehErroDeRede(err) ? '' : 'Falha ao sincronizar. Tentaremos de novo.' };
+            situacao = {
+                ...situacao,
+                erro: err?.code === 'deadline-exceeded' ? 'Internet lenta. Tentaremos de novo.' : ehErroDeRede(err) ? '' : 'Falha ao sincronizar. Tentaremos de novo.',
+            };
             if (!ehErroDeRede(err)) console.warn('[AquaGest] Falha na sincronização', err);
         } finally {
             situacao = { ...situacao, sincronizando: false };
