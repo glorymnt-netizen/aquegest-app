@@ -3,9 +3,9 @@ import { Camera, ImagePlus, Loader2, Trash2 } from 'lucide-react';
 import { Botao, Cartao } from '@/components/painel/Ui';
 import { novoId } from '@/lib/localDb';
 
-// Reduz a foto para no máximo 1600px e JPEG de boa qualidade (≈200–400 KB),
+// Reduz a foto para no máximo 1280px e JPEG (≈150–250 KB): nítida para ver o poço e leve para sincronizar,
 // para caber muitas fotos no aparelho sem perder nitidez.
-const comprimir = (arquivo, max = 1600, qualidade = 0.75) =>
+const comprimir = (arquivo, max = 1280, qualidade = 0.7) =>
     new Promise((resolve, reject) => {
         const url = URL.createObjectURL(arquivo);
         const img = new Image();
