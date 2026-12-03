@@ -36,7 +36,7 @@ import {
     writeBatch,
 } from 'firebase/firestore';
 import pb from '@/lib/pocketbaseClient';
-import { ClientResponseError, SINCRONIZADAS, hashSenha, interno, novoId } from '@/lib/localDb';
+import { ClientResponseError, SINCRONIZADAS, hashSenha, interno, novoId, substituirTudo } from '@/lib/localDb';
 import { firebaseConfig as configProducao } from '@/lib/firebaseConfig';
 
 // Só para testes: com localStorage "aquegest_emulador" o app usa o emulador local do Firebase.
@@ -163,11 +163,17 @@ async function enviarPendentes() {
                 if (col === 'empresas') {
                     // eslint-disable-next-line no-await-in-loop
                     await setDoc(doc(db, 'empresas', estado.empresa), { ...limparParaEnvio(col, rec), _srv: serverTimestamp() }, { merge: true });
+                } else if (col === 'users' && !PAPEIS.includes(rec.papel)) {
+                    // perfil vazio/inválido neste aparelho: não apaga o perfil que está na empresa
+                    const dados = { ...limparParaEnvio(col, rec), _excluido: false, _srv: serverTimestamp() };
+                    delete dados.papel;
+                    // eslint-disable-next-line no-await-in-loop
+                    await setDoc(refDoc(col, rec.id), dados, { merge: true });
                 } else {
                     // eslint-disable-next-line no-await-in-loop
                     await setDoc(refDoc(col, rec.id), { ...limparParaEnvio(col, rec), _excluido: false, _srv: serverTimestamp() });
                 }
-                if (col === 'users' && rec.uid && ['admin', 'gerente'].includes(pb.authStore.record?.papel)) {
+                if (col === 'users' && rec.uid && PAPEIS.includes(rec.papel) && ['admin', 'gerente'].includes(pb.authStore.record?.papel)) {
                     // eslint-disable-next-line no-await-in-loop
                     await setDoc(refDoc('membros', rec.uid), { papel: PAPEIS.includes(rec.papel) ? rec.papel : 'funcionario', ativo: rec.ativo !== false, email: rec.email, usuario: rec.id });
                 }
@@ -384,7 +390,7 @@ export async function ativarSincronizacao(senha) {
     await setDoc(doc(db, 'empresas', empresaId, 'membros', uid), { papel: 'admin', ativo: true, email: eu.email, usuario: eu.id });
     await setDoc(doc(db, 'usuarios', uid), { empresa: empresaId });
 
-    estado = { ultimo: '', marcas: {}, empresa: empresaId, fotosEnviadas: {} };
+    estado = { ultimo: '', marcas: {}, empresa: empresaId, fotosEnviadas: {}, versao: 2 };
     salvarEstado();
     // Marca tudo desta empresa para envio.
     for (const col of COLECOES_REMOTAS) {
@@ -419,10 +425,19 @@ export async function entrarEmNovoAparelho(email, senha, aoProgresso = () => {})
         await signOut(auth);
         throw new Error('Esta conta não está ligada a nenhuma empresa. Peça ao administrador para cadastrar você.');
     }
-    estado = { ultimo: '', marcas: {}, empresa: u.data().empresa, fotosEnviadas: {} };
+    const anterior = estado;
+    const empresaConta = u.data().empresa;
+    await interno.iniciar();
+    // Aparelho entrando na conta da empresa: o que havia nele antes (de outra configuração)
+    // não pode passar por cima dos dados da empresa. Só mantém se este aparelho já estava
+    // sincronizando com esta mesma empresa.
+    if (!(anterior?.empresa === empresaConta && anterior?.versao === 2)) {
+        aoProgresso('Preparando o aparelho...');
+        await substituirTudo({ dados: {} });
+    }
+    estado = { ultimo: '', marcas: {}, empresa: empresaConta, fotosEnviadas: {}, versao: 2 };
     salvarEstado();
     aoProgresso('Baixando os dados da empresa...');
-    await interno.iniciar();
     await receber();
     estado.ultimo = new Date().toISOString();
     salvarEstado();
@@ -432,14 +447,17 @@ export async function entrarEmNovoAparelho(email, senha, aoProgresso = () => {})
 }
 
 async function guardarSenhaLocal(uid, email, senha) {
-    let local = interno.lista('users').find((x) => x.uid === uid) || interno.lista('users').find((x) => x.email === email);
+    let local = interno.lista('users').find((x) => x.uid === uid) || interno.lista('users').find((x) => String(x.email || '').toLowerCase() === email);
     const sal = novoId();
     const h = await hashSenha(senha, sal);
+    // O perfil (administrador, gerente, funcionário) que vale é o cadastrado na empresa.
+    const m = await getDoc(doc(db, 'empresas', estado.empresa, 'membros', uid)).catch(() => null);
+    const papelEmpresa = PAPEIS.includes(m?.data()?.papel) ? m.data().papel : null;
     if (!local) {
-        const m = await getDoc(doc(db, 'empresas', estado.empresa, 'membros', uid)).catch(() => null);
-        local = { id: uid, uid, email, nome: email, papel: m?.data()?.papel || 'funcionario', ativo: true, empresa: estado.empresa, created: '', updated: '' };
+        local = { id: uid, uid, email, nome: email, papel: papelEmpresa || 'funcionario', ativo: true, empresa: estado.empresa, created: '', updated: '' };
     }
-    await interno.salvar('users', { ...local, uid, email, empresa: estado.empresa || local.empresa, ativo: true, troca_senha: false, _sal: sal, _senha: h });
+    const papel = papelEmpresa || (PAPEIS.includes(local.papel) ? local.papel : 'funcionario');
+    await interno.salvar('users', { ...local, uid, email, papel, empresa: estado.empresa || local.empresa, ativo: true, troca_senha: false, _sal: sal, _senha: h });
 }
 
 // ------------------------------------------------------------ login
@@ -451,7 +469,7 @@ export async function entrar(email, senha) {
     await interno.iniciar();
     if (syncAtiva() && navigator.onLine) {
         const local = interno.lista('users').find((u) => String(u.email || '').trim().toLowerCase() === e);
-        if (local?.uid || !local) {
+        {
             try {
                 const cred = await signInWithEmailAndPassword(auth, e, senha);
                 await guardarSenhaLocal(cred.user.uid, e, senha);

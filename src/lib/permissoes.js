@@ -57,8 +57,10 @@ export function temPermissao(user, chave) {
         return true;
     }
 
-    const perm = user.permissoes;
-    if (!perm || typeof perm !== 'object') return false;
+    // Perfil de funcionário (ou perfil vazio) sem permissões salvas usa o padrão de funcionário
+    const perm = user.permissoes && typeof user.permissoes === 'object' && Object.keys(user.permissoes).length
+        ? user.permissoes
+        : PERMISSOES_FUNCIONARIO_PADRAO;
 
     const mod = perm[modulo];
     if (mod === undefined || mod === null) return false;
