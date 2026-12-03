@@ -8,6 +8,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import AppShell from '@/components/AppShell';
 import { Botao, Cartao, Erro, Esqueleto, Etiqueta, Modal, Selecao, TituloPagina } from '@/components/painel/Ui';
 import DocumentoOrcamento from '@/components/painel/DocumentoOrcamento';
+import { SemPermissao } from '@/components/painel/Ui';
 import { STATUS, dataHoraBR, gerarToken, moeda, notificar, registrarLog } from '@/lib/orcamentos';
 import { formatarWhatsapp } from '@/lib/permissoes';
 
@@ -141,10 +142,13 @@ const OrcamentoDetalhePage = () => {
     const [emailEnviado, setEmailEnviado] = useState(false);
     const [erroEmail, setErroEmail] = useState('');
 
-    const podeGerarPdf = temPermissao('orcamentos.gerar_pdf');
+    const podeGerarPdf = temPermissao('orcamentos.gerar_pdf') && temPermissao('orcamentos.valores');
     const podeEnviar = temPermissao('orcamentos.enviar');
     const podeAlterarStatus = temPermissao('orcamentos.status');
     const podeVerValores = temPermissao('orcamentos.valores');
+    const podeVisualizar = temPermissao('orcamentos.visualizar');
+    const podeEditar = temPermissao('orcamentos.editar');
+    const podeAprovar = temPermissao('orcamentos.aprovar');
 
     const abrirModalEmail = () => {
         const snap = orcamento?.snapshot || {};
@@ -206,6 +210,7 @@ const OrcamentoDetalhePage = () => {
 
     const alterarStatus = async (status) => {
         if (!podeAlterarStatus) { setErro('Você não possui permissão para alterar o status.'); return; }
+        if (status === 'aprovado' && !podeAprovar) { setErro('Você não possui permissão para aprovar OS.'); return; }
         try {
             const atualizado = await pb.collection('orcamentos').update(orcamento.id, { status });
             setOrcamento({ ...atualizado, expand: orcamento.expand });
@@ -259,6 +264,8 @@ const OrcamentoDetalhePage = () => {
         );
     }
 
+    if (!podeVisualizar) return (<AppShell><TituloPagina titulo="Ordem de serviço" /><SemPermissao /></AppShell>);
+
     if (!orcamento) {
         return (
             <AppShell>
@@ -283,9 +290,9 @@ const OrcamentoDetalhePage = () => {
                         <Link to="/painel/orcamentos" className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium sm:min-h-[40px]">
                             <ArrowLeft className="h-4 w-4" /> Voltar
                         </Link>
-                        <Link to={`/painel/orcamentos/${orcamento.id}/editar`} className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium sm:min-h-[40px]">
+                        {podeEditar && <Link to={`/painel/orcamentos/${orcamento.id}/editar`} className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium sm:min-h-[40px]">
                             <Pencil className="h-4 w-4" /> Editar
-                        </Link>
+                        </Link>}
                         {podeGerarPdf && <Botao onClick={() => window.print()}><Printer className="h-4 w-4" /> Gerar PDF</Botao>}
                         {podeEnviar && (
                             <>
@@ -309,7 +316,7 @@ const OrcamentoDetalhePage = () => {
                     <div className="mt-2"><Etiqueta classe={STATUS[orcamento.status]?.classe}>{STATUS[orcamento.status]?.label}</Etiqueta></div>
                     {podeAlterarStatus && (
                         <Selecao className="mt-4" value={orcamento.status} onChange={(e) => alterarStatus(e.target.value)}>
-                            {Object.keys(STATUS).map((k) => <option key={k} value={k}>{STATUS[k].label}</option>)}
+                            {Object.keys(STATUS).filter((k) => k !== 'aprovado' || podeAprovar || orcamento.status === 'aprovado').map((k) => <option key={k} value={k}>{STATUS[k].label}</option>)}
                         </Selecao>
                     )}
                     {orcamento.resposta_cliente && (
@@ -340,9 +347,11 @@ const OrcamentoDetalhePage = () => {
                             </button>
                         ))}
                     </div>
-                    <Botao variante="secundario" className="w-full text-xs" onClick={() => pb.collection('orcamentos').update(orcamento.id, { modelo_pdf: modelo })}>
-                        Definir como padrão deste orçamento
-                    </Botao>
+                    {podeEditar && (
+                        <Botao variante="secundario" className="w-full text-xs" onClick={() => pb.collection('orcamentos').update(orcamento.id, { modelo_pdf: modelo })}>
+                            Usar sempre este modelo nesta OS
+                        </Botao>
+                    )}
                 </Cartao>
 
                 <Cartao>
@@ -372,7 +381,11 @@ const OrcamentoDetalhePage = () => {
                 </Cartao>
             </div>
 
-            <DocumentoOrcamento orcamento={orcamento} modelo={modelo} qr="" />
+            {podeVerValores ? (
+                <DocumentoOrcamento orcamento={orcamento} modelo={modelo} qr="" />
+            ) : (
+                <Cartao><p className="text-sm text-muted-foreground">O documento com valores não está liberado para o seu acesso. Peça ao administrador.</p></Cartao>
+            )}
 
             <Modal aberto={modalWpp} titulo="Enviar orçamento pelo WhatsApp" onFechar={() => setModalWpp(false)}>
                 <ModalWhatsapp

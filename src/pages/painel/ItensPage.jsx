@@ -16,6 +16,13 @@ const ItensPage = ({ tipos, titulo, descricao }) => {
     const empresaId = empresa?.id || user?.empresa || null;
     const moduloPerm = (tipos || []).includes('bomba') ? 'bombas' : 'produtos';
     const podeVisualizar = temPermissao(`${moduloPerm}.visualizar`);
+    const podeCriar = temPermissao(`${moduloPerm}.criar`);
+    const podeEditar = temPermissao(`${moduloPerm}.editar`);
+    const podeExcluir = temPermissao(`${moduloPerm}.excluir`);
+    const podePreco = temPermissao(`${moduloPerm}.preco`);
+    const podeVerPreco = podePreco || temPermissao('orcamentos.valores');
+    const podeImportar = temPermissao('catalogo.importar') && podeCriar;
+    const podeExportar = temPermissao('catalogo.exportar');
     const [lista, setLista] = useState([]);
     const [carregando, setCarregando] = useState(true);
     const [erro, setErro] = useState('');
@@ -185,11 +192,11 @@ const ItensPage = ({ tipos, titulo, descricao }) => {
                 descricao={descricao}
                 acoes={
                     <>
-                        <Botao variante="secundario" onClick={exportar}><Download className="h-4 w-4" /> Exportar CSV</Botao>
-                        <Botao variante="secundario" onClick={() => arquivoRef.current?.click()}><Upload className="h-4 w-4" /> Importar CSV</Botao>
-                        <Botao variante="secundario" onClick={adicionarCatalogo}><Plus className="h-4 w-4" /> Catálogo básico</Botao>
+                        {podeExportar && <Botao variante="secundario" onClick={exportar}><Download className="h-4 w-4" /> Exportar CSV</Botao>}
+                        {podeImportar && <Botao variante="secundario" onClick={() => arquivoRef.current?.click()}><Upload className="h-4 w-4" /> Importar CSV</Botao>}
+                        {podeImportar && <Botao variante="secundario" onClick={adicionarCatalogo}><Plus className="h-4 w-4" /> Catálogo básico</Botao>}
                         <input ref={arquivoRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) importar(f); e.target.value = ''; }} />
-                        <Botao onClick={novo}><Plus className="h-4 w-4" /> Novo cadastro</Botao>
+                        {podeCriar && <Botao onClick={novo}><Plus className="h-4 w-4" /> Novo cadastro</Botao>}
                     </>
                 }
             />
@@ -212,7 +219,7 @@ const ItensPage = ({ tipos, titulo, descricao }) => {
             {carregando ? (
                 <Esqueleto linhas={6} />
             ) : filtrados.length === 0 ? (
-                <Vazio titulo="Nenhum registro encontrado" descricao="Cadastre itens para utilizá-los nos orçamentos." acao={<Botao onClick={novo}><Plus className="h-4 w-4" /> Novo cadastro</Botao>} />
+                <Vazio titulo="Nenhum registro encontrado" descricao="Cadastre itens para utilizá-los nos orçamentos." acao={podeCriar ? <Botao onClick={novo}><Plus className="h-4 w-4" /> Novo cadastro</Botao> : null} />
             ) : (
                 <Tabela cabecalho={['Item', 'Tipo', 'Categoria', 'Preço', 'Unidade', 'Situação', 'Ações']}>
                     {filtrados.map((i) => (
@@ -232,19 +239,19 @@ const ItensPage = ({ tipos, titulo, descricao }) => {
                             </td>
                             <td className="px-4 py-3 text-muted-foreground">{ROTULOS[i.tipo]}</td>
                             <td className="px-4 py-3 text-muted-foreground">{i.categoria || '—'}</td>
-                            <td className="px-4 py-3 font-num">{moeda(i.preco)}</td>
+                            <td className="px-4 py-3 font-num">{podeVerPreco ? moeda(i.preco) : '***'}</td>
                             <td className="px-4 py-3 text-muted-foreground">{i.unidade || '—'}</td>
                             <td className="px-4 py-3">
                                 <Etiqueta classe={i.ativo ? 'bg-emerald-100 text-emerald-800' : 'bg-muted text-muted-foreground'}>{i.ativo ? 'Ativo' : 'Inativo'}</Etiqueta>
                             </td>
                             <td className="px-4 py-3">
                                 <div className="flex items-center gap-1">
-                                    <button type="button" onClick={() => setForm({ ...i, preco: i.preco })} title="Editar" className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-primary">
+                                    {podeEditar && <button type="button" onClick={() => setForm({ ...i, preco: i.preco })} title="Editar" className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-primary">
                                         <Pencil className="h-4 w-4" />
-                                    </button>
-                                    <button type="button" onClick={() => excluir(i)} title="Excluir" className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-destructive">
+                                    </button>}
+                                    {podeExcluir && <button type="button" onClick={() => excluir(i)} title="Excluir" className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-destructive">
                                         <Trash2 className="h-4 w-4" />
-                                    </button>
+                                    </button>}
                                 </div>
                             </td>
                         </tr>
@@ -263,7 +270,7 @@ const ItensPage = ({ tipos, titulo, descricao }) => {
                     <Campo rotulo="Nome" className="sm:col-span-2"><Entrada required {...campo('nome')} /></Campo>
                     <Campo rotulo="Categoria"><Entrada {...campo('categoria')} /></Campo>
                     <Campo rotulo="Unidade" dica="m, un, sc, h..."><Entrada {...campo('unidade')} /></Campo>
-                    <Campo rotulo="Preço (R$)"><Entrada type="number" step="0.01" min="0" {...campo('preco')} /></Campo>
+                    <Campo rotulo="Preço (R$)" dica={podePreco ? undefined : 'Sem permissão para alterar preços'}><Entrada type="number" step="0.01" min="0" disabled={!podePreco} {...campo('preco')} /></Campo>
                     <Campo rotulo="URL da imagem"><Entrada {...campo('imagem_url')} placeholder="https://" /></Campo>
                     <Campo rotulo="Descrição" className="sm:col-span-2"><AreaTexto {...campo('descricao')} /></Campo>
                     <label className="flex items-center gap-2 text-sm sm:col-span-2">

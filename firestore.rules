@@ -2,16 +2,24 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function logado() { return request.auth != null; }
-    function membroDoc(eid) { return get(/databases/$(database)/documents/empresas/$(eid)/membros/$(request.auth.uid)); }
+    function caminhoMembro(eid) { return /databases/$(database)/documents/empresas/$(eid)/membros/$(request.auth.uid); }
+    function membroDoc(eid) { return get(caminhoMembro(eid)); }
     function membro(eid) {
-      return logado()
-        && exists(/databases/$(database)/documents/empresas/$(eid)/membros/$(request.auth.uid))
-        && membroDoc(eid).data.ativo == true;
+      return logado() && exists(caminhoMembro(eid)) && membroDoc(eid).data.ativo == true;
     }
     function gestor(eid) { return membro(eid) && membroDoc(eid).data.papel in ['admin', 'gerente']; }
     function dono(eid) {
       return logado() && exists(/databases/$(database)/documents/empresas/$(eid))
         && get(/databases/$(database)/documents/empresas/$(eid)).data.dono == request.auth.uid;
+    }
+    // Permissão de funcionário (marcada pelo administrador em Funcionários)
+    function pode(eid, modulo, acao) {
+      return gestor(eid) || (membro(eid)
+        && membroDoc(eid).data.get('permissoes', {}).get(modulo, {}).get(acao, false) == true);
+    }
+    function excluindo() {
+      return request.resource.data.get('_excluido', false) == true
+        || (request.resource.data.get('excluido', false) == true && (resource == null || resource.data.get('excluido', false) != true));
     }
 
     // Ponteiro conta -> empresa
@@ -23,18 +31,55 @@ service cloud.firestore {
     match /empresas/{eid} {
       allow read: if membro(eid);
       allow create: if logado() && request.resource.data.dono == request.auth.uid;
-      allow update: if gestor(eid) || dono(eid);
+      allow update: if gestor(eid) || dono(eid)
+        || pode(eid, 'configuracoes', 'empresa') || pode(eid, 'configuracoes', 'logo') || pode(eid, 'configuracoes', 'modelos');
 
-      // Quem faz parte da empresa e com qual perfil
+      // Quem faz parte da empresa, com qual perfil e quais permissões
       match /membros/{uid} {
         allow read: if membro(eid);
         allow write: if gestor(eid) || dono(eid);
       }
 
-      // Dados da empresa (clientes, orçamentos, fotos, ...)
+      match /clientes/{id} {
+        allow read: if membro(eid);
+        allow create: if pode(eid, 'clientes', 'criar');
+        allow update: if excluindo() ? pode(eid, 'clientes', 'excluir') : pode(eid, 'clientes', 'editar');
+      }
+
+      match /orcamentos/{id} {
+        allow read: if membro(eid);
+        allow create: if pode(eid, 'orcamentos', 'criar');
+        allow update: if excluindo() ? pode(eid, 'orcamentos', 'excluir')
+          : (pode(eid, 'orcamentos', 'editar') || pode(eid, 'orcamentos', 'status') || pode(eid, 'orcamentos', 'enviar') || pode(eid, 'orcamentos', 'aprovar'));
+      }
+
+      match /itens/{id} {
+        allow read: if membro(eid);
+        allow create: if (request.resource.data.get('tipo', '') == 'bomba' ? pode(eid, 'bombas', 'criar') : pode(eid, 'produtos', 'criar'));
+        allow update: if excluindo()
+          ? (resource.data.get('tipo', '') == 'bomba' ? pode(eid, 'bombas', 'excluir') : pode(eid, 'produtos', 'excluir'))
+          : (resource.data.get('tipo', '') == 'bomba' ? pode(eid, 'bombas', 'editar') : pode(eid, 'produtos', 'editar'));
+      }
+
+      match /regras_preco/{id} {
+        allow read: if membro(eid);
+        allow write: if pode(eid, 'configuracoes', 'precos');
+      }
+
+      // Cadastro das pessoas: só administrador/gerente; cada um pode atualizar o próprio cadastro
+      // desde que não mude o próprio perfil nem as próprias permissões.
+      match /users/{id} {
+        allow read: if membro(eid);
+        allow write: if gestor(eid) || dono(eid)
+          || (membro(eid) && resource != null && resource.data.get('uid', '') == request.auth.uid
+              && request.resource.data.get('papel', '') == resource.data.get('papel', '')
+              && request.resource.data.get('permissoes', {}) == resource.data.get('permissoes', {}));
+      }
+
+      // Fotos, histórico, avisos e categorias das OS: qualquer pessoa ativa da empresa
       match /{colecao}/{id} {
         allow read: if colecao != 'membros' && membro(eid);
-        allow write: if colecao != 'membros' && membro(eid);
+        allow write: if colecao in ['fotos', 'logs', 'notificacoes', 'orcamento_categorias'] && membro(eid);
       }
     }
   }

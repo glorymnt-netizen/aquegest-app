@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { SITUACOES_ATENDIMENTO, TIPOS_OS, tipoDaOS } from '@/lib/tiposOS';
+import { TIPOS_POCO, TIPOS_SOLO, opcoesAtivas, primeiraAtiva } from '@/lib/listasOpcoes';
 import { ArrowLeft, ArrowRight, Check, Plus, Save, Send, Trash2 } from 'lucide-react';
 import pb from '@/lib/pocketbaseClient';
 import { useAuth } from '@/contexts/AuthContext';
@@ -11,23 +12,34 @@ import { calcularOrcamento, gerarToken, moeda, notificar, proximoNumero, registr
 import { formatarWhatsapp } from '@/lib/permissoes';
 import CamposTecnicos from '@/components/painel/CamposTecnicos';
 import FotosPoco from '@/components/painel/FotosPoco';
+import { SemPermissao } from '@/components/painel/Ui';
 import AssinaturaCliente from '@/components/painel/AssinaturaCliente';
 import LocalizacaoPoco from '@/components/painel/LocalizacaoPoco';
 import OrganizadorCategorias, { subtotalCategoria } from '@/components/painel/OrganizadorCategorias';
 
 const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
-const TIPOS_POCO = ['Poço artesiano', 'Poço semiartesiano', 'Poço tubular profundo', 'Manutenção de poço existente'];
-const TIPOS_SOLO = ['Arenoso', 'Argiloso', 'Rochoso', 'Basalto', 'Misto'];
 
 const OrcamentoFormPage = () => {
     const { id } = useParams();
     const { empresa, user, temPermissao } = useAuth();
     const empresaId = empresa?.id || user?.empresa || null;
-    // Dados técnicos e fotos ficam liberados para todos que podem criar/editar OS (inclusive funcionários de campo).
-    const podeModoTecnico = true;
+    const podeModoTecnico = temPermissao('orcamentos.modo_tecnico_avancado');
+    const podeVerValores = temPermissao('orcamentos.valores');
+    const podeDesconto = temPermissao('orcamentos.descontos');
+    const podeEnviarOS = temPermissao('orcamentos.enviar') || temPermissao('orcamentos.status');
+    const podeMudarSituacao = temPermissao('orcamentos.status');
     const [params] = useSearchParams();
     const tipoInicial = params.get('tipo') === 'assistencia' ? 'assistencia' : 'perfuracao';
     const [aba, setAba] = useState('orcamento');
+    // OS nova: se a opção padrão estiver desativada, começa com a primeira ativa
+    useEffect(() => {
+        if (id || !empresa) return;
+        setForm((f) => ({
+            ...f,
+            tipo_poco: opcoesAtivas(empresa, 'tipo_poco', TIPOS_POCO, null).includes(f.tipo_poco) ? f.tipo_poco : primeiraAtiva(empresa, 'tipo_poco', TIPOS_POCO),
+            tipo_solo: opcoesAtivas(empresa, 'tipo_solo', TIPOS_SOLO, null).includes(f.tipo_solo) ? f.tipo_solo : primeiraAtiva(empresa, 'tipo_solo', TIPOS_SOLO),
+        }));
+    }, [id, empresa]);
     const setAssist = (k, v) => setForm((f) => ({ ...f, assistencia: { ...(f.assistencia || {}), [k]: v } }));
     const navigate = useNavigate();
 
@@ -137,8 +149,10 @@ const OrcamentoFormPage = () => {
         } catch (_) { /* categorias também ficam salvas no próprio orçamento */ }
     };
 
-    const salvar = async (status) => {
+    const salvar = async (statusPedido) => {
         setErro('');
+        // sem permissão de mudar a situação, uma OS já salva mantém a situação que tinha
+        const status = id && !podeMudarSituacao && !(statusPedido === 'enviado' && podeEnviarOS) ? (form.status || 'rascunho') : statusPedido;
         if (!form.cliente) {
             setErro('Selecione o cliente do orçamento.');
             return;
@@ -223,6 +237,10 @@ const OrcamentoFormPage = () => {
         onChange: (e) => setForm((f) => ({ ...f, [chave]: e.target.value })),
     });
 
+    if (id ? !temPermissao('orcamentos.editar') : !temPermissao('orcamentos.criar')) {
+        return (<AppShell><TituloPagina titulo={id ? 'Editar OS' : 'Criar OS'} /><SemPermissao /></AppShell>);
+    }
+
     if (carregando) {
         return (
             <AppShell>
@@ -256,9 +274,11 @@ const OrcamentoFormPage = () => {
                         <Botao variante="secundario" onClick={() => salvar('rascunho')} disabled={salvando}>
                             <Save className="h-4 w-4" /> Salvar rascunho
                         </Botao>
-                        <Botao onClick={() => salvar('enviado')} disabled={salvando}>
-                            <Send className="h-4 w-4" /> {salvando ? 'Salvando...' : 'Salvar e enviar'}
-                        </Botao>
+                        {podeEnviarOS && (
+                            <Botao onClick={() => salvar('enviado')} disabled={salvando}>
+                                <Send className="h-4 w-4" /> {salvando ? 'Salvando...' : 'Salvar e enviar'}
+                            </Botao>
+                        )}
                     </>
                 }
             />
@@ -331,12 +351,12 @@ const OrcamentoFormPage = () => {
                                 </div>
                             )}
                             <Campo rotulo="Tipo de poço">
-                                <Selecao {...campo('tipo_poco')}>{TIPOS_POCO.map((t) => <option key={t} value={t}>{t}</option>)}</Selecao>
+                                <Selecao {...campo('tipo_poco')}>{opcoesAtivas(empresa, 'tipo_poco', TIPOS_POCO, id ? form.tipo_poco : null).map((t) => <option key={t} value={t}>{t}</option>)}</Selecao>
                             </Campo>
                             {form.tipo_os === 'perfuracao' && (
                                 <>
                                     <Campo rotulo="Tipo de solo">
-                                        <Selecao {...campo('tipo_solo')}>{TIPOS_SOLO.map((t) => <option key={t} value={t}>{t}</option>)}</Selecao>
+                                        <Selecao {...campo('tipo_solo')}>{opcoesAtivas(empresa, 'tipo_solo', TIPOS_SOLO, id ? form.tipo_solo : null).map((t) => <option key={t} value={t}>{t}</option>)}</Selecao>
                                     </Campo>
                                     <Campo rotulo="Profundidade prevista (m)"><Entrada type="number" min="0" {...campo('profundidade')} /></Campo>
                                 </>
@@ -356,7 +376,7 @@ const OrcamentoFormPage = () => {
                             <Selecao value="" onChange={(e) => { adicionarItem(e.target.value); e.target.value = ''; }} className="sm:w-72">
                                 <option value="">Adicionar item ao orçamento...</option>
                                 {itens.map((i) => (
-                                    <option key={i.id} value={i.id}>{`${i.tipo === 'bomba' ? 'Bomba' : i.tipo === 'servico' ? 'Serviço' : 'Produto'} · ${i.nome} · ${moeda(i.preco)}`}</option>
+                                    <option key={i.id} value={i.id}>{`${i.tipo === 'bomba' ? 'Bomba' : i.tipo === 'servico' ? 'Serviço' : 'Produto'} · ${i.nome}${podeVerValores ? ` · ${moeda(i.preco)}` : ''}`}</option>
                                 ))}
                             </Selecao>
                         </div>
@@ -372,11 +392,13 @@ const OrcamentoFormPage = () => {
                                             <p className="text-xs text-muted-foreground">{l.tipo} · {l.unidade || 'un'}</p>
                                         </div>
                                         <Campo rotulo="Qtd"><Entrada type="number" min="0" step="0.01" value={l.quantidade} onChange={(e) => atualizarLinha(i, 'quantidade', e.target.value)} /></Campo>
-                                        <Campo rotulo="Unitário"><Entrada type="number" min="0" step="0.01" value={l.preco_unitario} onChange={(e) => atualizarLinha(i, 'preco_unitario', e.target.value)} /></Campo>
-                                        <div>
-                                            <p className="text-xs uppercase tracking-wide text-muted-foreground">Total</p>
-                                            <p className="font-num mt-2 text-sm">{moeda(Number(l.quantidade || 0) * Number(l.preco_unitario || 0))}</p>
-                                        </div>
+                                        {podeVerValores && <Campo rotulo="Unitário"><Entrada type="number" min="0" step="0.01" value={l.preco_unitario} disabled={!podeDesconto} onChange={(e) => atualizarLinha(i, 'preco_unitario', e.target.value)} /></Campo>}
+                                        {podeVerValores && (
+                                            <div>
+                                                <p className="text-xs uppercase tracking-wide text-muted-foreground">Total</p>
+                                                <p className="font-num mt-2 text-sm">{moeda(Number(l.quantidade || 0) * Number(l.preco_unitario || 0))}</p>
+                                            </div>
+                                        )}
                                         <button type="button" onClick={() => setForm((f) => ({ ...f, linhas: f.linhas.filter((_, j) => j !== i) }))} className="mb-1 justify-self-start rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-destructive">
                                             <Trash2 className="h-4 w-4" />
                                         </button>
@@ -398,7 +420,7 @@ const OrcamentoFormPage = () => {
                                 <Campo rotulo="Situação ao final">
                                     <Selecao value={form.assistencia?.situacao || ''} onChange={(e) => setAssist('situacao', e.target.value)}>
                                         <option value="">Selecione</option>
-                                        {SITUACOES_ATENDIMENTO.map((s) => <option key={s} value={s}>{s}</option>)}
+                                        {opcoesAtivas(empresa, 'situacao_atendimento', SITUACOES_ATENDIMENTO, form.assistencia?.situacao).map((s) => <option key={s} value={s}>{s}</option>)}
                                     </Selecao>
                                 </Campo>
                             </div>
@@ -452,10 +474,11 @@ const OrcamentoFormPage = () => {
                 )}
 
                 <Cartao className="lg:sticky lg:top-6">
+                    {podeVerValores ? (<>
                     <h2 className="font-display text-base font-semibold">Resumo financeiro</h2>
 
                     <label className="mt-4 flex items-center gap-2 text-sm">
-                        <input type="checkbox" checked={form.usar_regras} onChange={(e) => setForm((f) => ({ ...f, usar_regras: e.target.checked }))} className="h-4 w-4 rounded border-input" />
+                        <input type="checkbox" checked={form.usar_regras} disabled={!podeDesconto} onChange={(e) => setForm((f) => ({ ...f, usar_regras: e.target.checked }))} className="h-4 w-4 rounded border-input" />
                         Aplicar regras de preço da empresa
                     </label>
                     {!regras && <p className="mt-2 text-xs text-amber-700">Nenhuma regra de preço configurada. Defina em Configurações › Regras de preço.</p>}
@@ -472,8 +495,8 @@ const OrcamentoFormPage = () => {
                     )}
 
                     <div className="mt-4 grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
-                        <Campo rotulo="Desconto (%)"><Entrada type="number" min="0" step="0.01" {...campo('desconto_pct')} /></Campo>
-                        <Campo rotulo="Imposto (%)"><Entrada type="number" min="0" step="0.01" {...campo('imposto_pct')} /></Campo>
+                        <Campo rotulo="Desconto (%)"><Entrada type="number" min="0" step="0.01" disabled={!podeDesconto} {...campo('desconto_pct')} /></Campo>
+                        <Campo rotulo="Imposto (%)"><Entrada type="number" min="0" step="0.01" disabled={!podeDesconto} {...campo('imposto_pct')} /></Campo>
                     </div>
 
                     <dl className="mt-4 space-y-2 border-t border-border pt-4 text-sm">
@@ -485,9 +508,12 @@ const OrcamentoFormPage = () => {
                             <dd className="font-num text-xl font-medium text-primary">{moeda(calculo.total)}</dd>
                         </div>
                     </dl>
+                    </>) : (
+                        <p className="text-sm text-muted-foreground">Os valores desta OS são preenchidos pelo escritório.</p>
+                    )}
 
                     <div className="mt-5 flex flex-col gap-2">
-                        <Botao onClick={() => salvar('enviado')} disabled={salvando}><Send className="h-4 w-4" /> Salvar e enviar</Botao>
+                        {podeEnviarOS && <Botao onClick={() => salvar('enviado')} disabled={salvando}><Send className="h-4 w-4" /> Salvar e enviar</Botao>}
                         <Botao variante="secundario" onClick={() => salvar('rascunho')} disabled={salvando}><Plus className="h-4 w-4" /> Salvar como rascunho</Botao>
                     </div>
                 </Cartao>

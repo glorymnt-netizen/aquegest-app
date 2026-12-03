@@ -36,6 +36,7 @@ import {
     writeBatch,
 } from 'firebase/firestore';
 import pb from '@/lib/pocketbaseClient';
+import { PERMISSOES_FUNCIONARIO_PADRAO } from '@/lib/permissoes';
 import { ClientResponseError, SINCRONIZADAS, hashSenha, interno, novoId, substituirTudo } from '@/lib/localDb';
 import { firebaseConfig as configProducao } from '@/lib/firebaseConfig';
 
@@ -50,6 +51,13 @@ export const SINCRONIZACAO_DISPONIVEL = Boolean(firebaseConfig);
 const CHAVE_ESTADO = 'aquegest_sync_estado';
 const COLECOES_REMOTAS = SINCRONIZADAS;
 const PAPEIS = ['admin', 'gerente', 'funcionario'];
+
+// Permissões que valem para a pessoa (usadas também pelas regras do Firestore)
+const permissoesEfetivas = (u) => {
+    const p = u?.permissoes;
+    if (p && typeof p === 'object' && Object.keys(p).length) return JSON.parse(JSON.stringify(p));
+    return PERMISSOES_FUNCIONARIO_PADRAO;
+};
 
 let app = null;
 let auth = null;
@@ -175,7 +183,7 @@ async function enviarPendentes() {
                 }
                 if (col === 'users' && rec.uid && PAPEIS.includes(rec.papel) && ['admin', 'gerente'].includes(pb.authStore.record?.papel)) {
                     // eslint-disable-next-line no-await-in-loop
-                    await setDoc(refDoc('membros', rec.uid), { papel: PAPEIS.includes(rec.papel) ? rec.papel : 'funcionario', ativo: rec.ativo !== false, email: rec.email, usuario: rec.id });
+                    await setDoc(refDoc('membros', rec.uid), { papel: PAPEIS.includes(rec.papel) ? rec.papel : 'funcionario', ativo: rec.ativo !== false, email: rec.email, usuario: rec.id, permissoes: permissoesEfetivas(rec) });
                 }
                 const atual = interno.obter(col, rec.id);
                 if (atual && atual.updated === rec.updated) {
@@ -267,6 +275,10 @@ async function receberColecao(col) {
         }
         // eslint-disable-next-line no-await-in-loop
         await interno.salvar(col, rec);
+        // perfil/permissões da pessoa que está usando o aparelho mudaram: vale na hora
+        if (col === 'users' && pb.authStore.record?.id === id) {
+            pb.authStore.save(pb.authStore.token, interno.publico('users', interno.obter('users', id)));
+        }
         mudou = true;
     }
     if (maior) estado.marcas[col] = String(maior);
@@ -538,7 +550,7 @@ async function ganchoUsuarios(op, id, dados) {
             const uid = cred.user.uid;
             const papel = PAPEIS.includes(dados.papel || alvo?.papel) ? dados.papel || alvo?.papel : 'funcionario';
             const lote = writeBatch(db);
-            lote.set(doc(db, 'empresas', estado.empresa, 'membros', uid), { papel, ativo: true, email, usuario: alvo?.id || uid });
+            lote.set(doc(db, 'empresas', estado.empresa, 'membros', uid), { papel, ativo: true, email, usuario: alvo?.id || uid, permissoes: permissoesEfetivas({ ...(alvo || {}), ...(dados || {}), papel }) });
             lote.set(doc(db, 'usuarios', uid), { empresa: estado.empresa });
             await lote.commit();
             await signOut(authAux).catch(() => {});

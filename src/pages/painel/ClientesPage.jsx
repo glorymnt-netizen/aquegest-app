@@ -214,7 +214,7 @@ const ClientesPage = () => {
                 descricao="Cadastre proprietários, fazendas e condomínios atendidos pela empresa."
                 acoes={
                     <>
-                        {podeCriar && (
+                        {podeCriar && podeExportar && (
                             <>
                                 <Botao variante="secundario" onClick={() => arquivoRef.current?.click()}><Upload className="h-4 w-4" /> Importar CSV</Botao>
                                 <input ref={arquivoRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) importar(f); e.target.value = ''; }} />

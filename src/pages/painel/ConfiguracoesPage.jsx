@@ -27,18 +27,24 @@ import { SemPermissao } from '@/components/painel/Ui';
 import AppShell from '@/components/AppShell';
 import { AreaTexto, Botao, Campo, Cartao, Entrada, Erro, Esqueleto, Selecao, TituloPagina } from '@/components/painel/Ui';
 import { registrarLog } from '@/lib/orcamentos';
+import { LISTAS_OPCOES, desativadasDe } from '@/lib/listasOpcoes';
 
 const ABAS = [
-    { chave: 'dados', rotulo: 'Dados da empresa' },
-    { chave: 'visual', rotulo: 'Identidade e PDF' },
-    { chave: 'precos', rotulo: 'Regras de preço' },
+    { chave: 'dados', rotulo: 'Dados da empresa', perm: ['configuracoes.empresa'] },
+    { chave: 'visual', rotulo: 'Logo e PDF', perm: ['configuracoes.logo', 'configuracoes.modelos'] },
+    { chave: 'listas', rotulo: 'Listas de opções', perm: ['configuracoes.empresa'] },
+    { chave: 'precos', rotulo: 'Regras de preço', perm: ['configuracoes.precos'] },
 ];
 
 const ConfiguracoesPage = () => {
     const { empresa, user, recarregarEmpresa, temPermissao } = useAuth();
     const empresaId = empresa?.id || user?.empresa || null;
     const podeVisualizar = temPermissao('configuracoes.visualizar');
-    const [aba, setAba] = useState('dados');
+    const abas = ABAS.filter((a) => a.perm.some((k) => temPermissao(k)));
+    const [abaEscolhida, setAba] = useState('');
+    const aba = abas.some((a) => a.chave === abaEscolhida) ? abaEscolhida : abas[0]?.chave || '';
+    const podeLogo = temPermissao('configuracoes.logo');
+    const podeModelos = temPermissao('configuracoes.modelos');
     const [form, setForm] = useState(null);
     const [regras, setRegras] = useState(null);
     const [erro, setErro] = useState('');
@@ -87,6 +93,25 @@ const ConfiguracoesPage = () => {
             setErro('Não foi possível salvar as configurações. Verifique suas permissões.');
         } finally {
             setSalvando(false);
+        }
+    };
+
+    const alternarOpcao = async (chave, opcao, todas) => {
+        const atual = { ...(form.opcoes_desativadas || {}) };
+        const off = new Set(desativadasDe(form, chave));
+        if (off.has(opcao)) off.delete(opcao);
+        else {
+            if (todas.filter((o) => !off.has(o)).length <= 1) { setErro('Deixe pelo menos uma opção ativa em cada lista.'); return; }
+            off.add(opcao);
+        }
+        atual[chave] = [...off];
+        setErro('');
+        setForm((f) => ({ ...f, opcoes_desativadas: atual }));
+        try {
+            await pb.collection('empresas').update(empresaId, { opcoes_desativadas: atual });
+            await recarregarEmpresa();
+        } catch (_) {
+            setErro('Não foi possível salvar a alteração.');
         }
     };
 
@@ -148,7 +173,7 @@ const ConfiguracoesPage = () => {
             )}
 
             <div className="mb-6 flex flex-wrap gap-2 border-b border-border">
-                {ABAS.map((a) => (
+                {abas.map((a) => (
                     <button
                         key={a.chave}
                         type="button"
@@ -186,6 +211,7 @@ const ConfiguracoesPage = () => {
             {aba === 'visual' && (
                 <Cartao>
                     <form onSubmit={salvarEmpresa} className="grid gap-4 sm:grid-cols-2">
+                        {podeLogo && (<>
                         <div className="sm:col-span-2 flex flex-col gap-2">
                             <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Logomarca</span>
                             <div className="flex flex-wrap items-center gap-2">
@@ -217,6 +243,8 @@ const ConfiguracoesPage = () => {
                                 <Entrada {...campo('cor_secundaria')} />
                             </div>
                         </Campo>
+                        </>)}
+                        {podeModelos && (<>
                         <Campo rotulo="Modelo de PDF padrão" className="sm:col-span-2">
                             <div className="grid gap-3 mt-1 sm:grid-cols-2 lg:grid-cols-4">
                                 {[
@@ -241,10 +269,49 @@ const ConfiguracoesPage = () => {
                         <Campo rotulo="Rodapé do PDF"><Entrada {...campo('rodape_pdf')} /></Campo>
                         <Campo rotulo="Garantias" className="sm:col-span-2"><AreaTexto {...campo('garantias')} /></Campo>
                         <Campo rotulo="Termos comerciais" className="sm:col-span-2"><AreaTexto {...campo('termos')} /></Campo>
+                        </>)}
                         <div className="flex justify-end sm:col-span-2">
                             <Botao type="submit" disabled={salvando}>{salvando ? 'Salvando...' : 'Salvar identidade'}</Botao>
                         </div>
                     </form>
+                </Cartao>
+            )}
+
+            {aba === 'listas' && form && (
+                <Cartao>
+                    <p className="mb-4 text-sm text-muted-foreground">
+                        Desative as opções que a empresa não usa. Desativada, a opção some da escolha nas OS novas.
+                        As OS antigas que já usam a opção continuam mostrando normalmente.
+                    </p>
+                    <div className="grid gap-5 md:grid-cols-2">
+                        {LISTAS_OPCOES.map((l) => {
+                            const off = desativadasDe(form, l.chave);
+                            return (
+                                <div key={l.chave} className="rounded-xl border border-border p-4">
+                                    <p className="font-display text-sm font-semibold">{l.rotulo}</p>
+                                    <p className="mb-3 text-xs text-muted-foreground">{l.onde}</p>
+                                    <ul className="space-y-1.5">
+                                        {l.opcoes.map((o) => {
+                                            const ativa = !off.includes(o);
+                                            return (
+                                                <li key={o} className="flex items-center justify-between gap-3 text-sm">
+                                                    <span className={ativa ? '' : 'text-muted-foreground line-through'}>{o}</span>
+                                                    <button
+                                                        type="button"
+                                                        data-opcao={`${l.chave}:${o}`}
+                                                        onClick={() => alternarOpcao(l.chave, o, l.opcoes)}
+                                                        className={`min-w-[96px] rounded-full px-3 py-1 text-xs font-medium ${ativa ? 'bg-emerald-100 text-emerald-800' : 'bg-muted text-muted-foreground'}`}
+                                                    >
+                                                        {ativa ? 'Ativa' : 'Desativada'}
+                                                    </button>
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+                                </div>
+                            );
+                        })}
+                    </div>
                 </Cartao>
             )}
 

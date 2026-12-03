@@ -1,5 +1,6 @@
 import React from 'react';
 import { AreaTexto, Campo, Entrada, Selecao } from '@/components/painel/Ui';
+import { useAuth } from '@/contexts/AuthContext';
 
 /**
  * Definição única dos campos técnicos — usada no formulário e no PDF Técnico Profissional.
@@ -45,6 +46,8 @@ export function camposTecnicosPreenchidos(tecnico) {
 
 const CamposTecnicos = ({ valores = {}, onChange }) => {
     const set = (chave, valor) => onChange({ ...valores, [chave]: valor });
+    const { empresa } = useAuth();
+    const desativadas = (chave) => (Array.isArray(empresa?.opcoes_desativadas?.[`tec.${chave}`]) ? empresa.opcoes_desativadas[`tec.${chave}`] : []);
 
     return (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -74,7 +77,7 @@ const CamposTecnicos = ({ valores = {}, onChange }) => {
                         <Campo key={c.chave} rotulo={c.rotulo}>
                             <Selecao value={valores[c.chave] || ''} onChange={(e) => set(c.chave, e.target.value)}>
                                 <option value="">Não informado</option>
-                                {c.opcoes.map((o) => <option key={o} value={o}>{o}</option>)}
+                                {c.opcoes.filter((o) => !desativadas(c.chave).includes(o) || o === valores[c.chave]).map((o) => <option key={o} value={o}>{o}</option>)}
                             </Selecao>
                         </Campo>
                     );

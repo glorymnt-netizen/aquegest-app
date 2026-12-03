@@ -28,6 +28,9 @@ const RelatoriosPage = () => {
     const { empresa, user, temPermissao } = useAuth();
     const empresaId = empresa?.id || user?.empresa || null;
     const podeVisualizar = temPermissao('relatorios.visualizar');
+    const podeFinanceiro = temPermissao('relatorios.financeiro');
+    const podeExportarRel = temPermissao('relatorios.exportar');
+    const din = (v) => (podeFinanceiro ? moeda(v) : '***');
     const [orcamentos, setOrcamentos] = useState([]);
     const [carregando, setCarregando] = useState(true);
     const [erro, setErro] = useState('');
@@ -114,11 +117,11 @@ const RelatoriosPage = () => {
             <TituloPagina
                 titulo="Relatórios"
                 descricao="Analise conversão, valores e desempenho por período."
-                acoes={
+                acoes={podeExportarRel ? (
                     <Botao variante="secundario" onClick={() => exportarTabela('relatorio-periodo', porCidade)}>
                         <FileSpreadsheet className="h-4 w-4" /> Exportar período
                     </Botao>
-                }
+                ) : null}
             />
 
             <Erro mensagem={erro} />
@@ -138,8 +141,8 @@ const RelatoriosPage = () => {
             ) : (
                 <>
                     <div className="grid gap-4 sm:grid-cols-3">
-                        <Estatistica rotulo="Valor orçado" valor={moeda(resumo.total)} />
-                        <Estatistica rotulo="Valor aprovado" valor={moeda(resumo.aprovado)} destaque />
+                        <Estatistica rotulo="Valor orçado" valor={din(resumo.total)} />
+                        <Estatistica rotulo="Valor aprovado" valor={din(resumo.aprovado)} destaque />
                         <Estatistica rotulo="Conversão" valor={`${resumo.conversao.toFixed(1)}%`} />
                     </div>
 
@@ -147,9 +150,11 @@ const RelatoriosPage = () => {
                         <div key={b.titulo} className="mt-8">
                             <div className="mb-3 flex items-center justify-between">
                                 <h2 className="font-display text-base font-semibold">{b.titulo}</h2>
-                                <Botao variante="secundario" onClick={() => exportarTabela(b.arquivo, b.dados)}>
-                                    <Download className="h-4 w-4" /> CSV / Excel
-                                </Botao>
+                                {podeExportarRel && (
+                                    <Botao variante="secundario" onClick={() => exportarTabela(b.arquivo, b.dados)}>
+                                        <Download className="h-4 w-4" /> CSV / Excel
+                                    </Botao>
+                                )}
                             </div>
                             {b.dados.length === 0 ? (
                                 <p className="text-sm text-muted-foreground">Sem dados no período.</p>
@@ -160,7 +165,7 @@ const RelatoriosPage = () => {
                                             <td className="px-4 py-3">{l.nome}</td>
                                             <td className="px-4 py-3 font-num text-muted-foreground">{l.qtd}</td>
                                             <td className="px-4 py-3 font-num text-muted-foreground">{l.aprovados}</td>
-                                            <td className="px-4 py-3 font-num">{moeda(l.valor)}</td>
+                                            <td className="px-4 py-3 font-num">{din(l.valor)}</td>
                                         </tr>
                                     ))}
                                 </Tabela>
@@ -177,7 +182,7 @@ const RelatoriosPage = () => {
                                     <td className="px-4 py-3 text-muted-foreground">{o.expand?.cliente?.nome || '—'}</td>
                                     <td className="px-4 py-3 text-muted-foreground">{o.cidade || '—'}</td>
                                     <td className="px-4 py-3 text-muted-foreground">{STATUS[o.status]?.label}</td>
-                                    <td className="px-4 py-3 font-num">{moeda(o.total)}</td>
+                                    <td className="px-4 py-3 font-num">{din(o.total)}</td>
                                     <td className="px-4 py-3 text-muted-foreground">{dataBR(o.created)}</td>
                                 </tr>
                             ))}

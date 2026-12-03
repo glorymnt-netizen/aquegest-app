@@ -160,7 +160,7 @@ const BackupPage = () => {
                     </Cartao>
                 )}
 
-                <Cartao>
+                {podeGerenciar && <Cartao>
                     <p className="flex items-center gap-2 font-display text-base font-semibold"><DatabaseBackup className="h-5 w-5 text-primary" /> Fazer backup</p>
                     <p className="mt-2 text-sm text-muted-foreground">
                         Gera um arquivo com tudo: empresa, clientes, orçamentos, produtos, funcionários e configurações.
@@ -171,7 +171,7 @@ const BackupPage = () => {
                         <Botao onClick={compartilhar}><Share2 className="h-4 w-4" /> Salvar / compartilhar backup</Botao>
                         <Botao variante="secundario" onClick={baixar}><Download className="h-4 w-4" /> Baixar arquivo</Botao>
                     </div>
-                </Cartao>
+                </Cartao>}
 
                 {podeGerenciar && (
                     <Cartao>

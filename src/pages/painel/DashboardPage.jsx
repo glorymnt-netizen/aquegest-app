@@ -17,6 +17,12 @@ const DashboardPage = () => {
     const { empresa, user, carregandoEmpresa, erroEmpresa, temPermissao, papel } = useAuth();
     const gestor = ['admin', 'gerente', 'superadmin'].includes(papel);
     const verValores = temPermissao('dashboard.financeiro');
+    const podeVerPainel = temPermissao('dashboard.visualizar');
+    const verGraficos = podeVerPainel && temPermissao('dashboard.graficos');
+    const verAtividades = podeVerPainel && temPermissao('dashboard.atividades');
+    const podeCriarOS = temPermissao('orcamentos.criar');
+    const podeVerOS = temPermissao('orcamentos.visualizar');
+    const podeCriarCliente = temPermissao('clientes.criar');
     const empresaId = empresa?.id || user?.empresa || null;
     const [orcamentos, setOrcamentos] = useState([]);
     const [clientes, setClientes] = useState(0);
@@ -80,26 +86,26 @@ const DashboardPage = () => {
             />
 
             <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                <Link to="/painel/orcamentos/novo?tipo=perfuracao" className="group flex items-center gap-4 rounded-2xl bg-primary p-5 text-primary-foreground shadow-sm transition active:scale-[0.98]">
+                {podeCriarOS && <Link to="/painel/orcamentos/novo?tipo=perfuracao" className="group flex items-center gap-4 rounded-2xl bg-primary p-5 text-primary-foreground shadow-sm transition active:scale-[0.98]">
                     <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-white/15"><ClipboardList className="h-6 w-6" /></span>
                     <span className="flex-1"><span className="block font-display text-lg font-semibold">Nova OSP</span><span className="text-sm opacity-85">Perfuração de poço novo</span></span>
                     <ChevronRight className="h-5 w-5 opacity-70" />
-                </Link>
-                <Link to="/painel/orcamentos/novo?tipo=assistencia" className="group flex items-center gap-4 rounded-2xl bg-amber-500 p-5 text-white shadow-sm transition active:scale-[0.98]">
+                </Link>}
+                {podeCriarOS && <Link to="/painel/orcamentos/novo?tipo=assistencia" className="group flex items-center gap-4 rounded-2xl bg-amber-500 p-5 text-white shadow-sm transition active:scale-[0.98]">
                     <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-white/20"><Wrench className="h-6 w-6" /></span>
                     <span className="flex-1"><span className="block font-display text-lg font-semibold">Nova OSA</span><span className="text-sm opacity-90">Assistência / manutenção</span></span>
                     <ChevronRight className="h-5 w-5 opacity-70" />
-                </Link>
-                <Link to="/painel/orcamentos" className="flex items-center gap-4 rounded-2xl border border-border bg-card p-5 shadow-sm transition active:scale-[0.98]">
+                </Link>}
+                {podeVerOS && <Link to="/painel/orcamentos" className="flex items-center gap-4 rounded-2xl border border-border bg-card p-5 shadow-sm transition active:scale-[0.98]">
                     <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><FileText className="h-6 w-6" /></span>
                     <span className="flex-1"><span className="block font-display text-lg font-semibold">Ver as OS</span><span className="text-sm text-muted-foreground">Abrir, editar e enviar</span></span>
                     <ChevronRight className="h-5 w-5 text-muted-foreground" />
-                </Link>
-                <Link to="/painel/clientes?novo=1" className="flex items-center gap-4 rounded-2xl border border-border bg-card p-5 shadow-sm transition active:scale-[0.98]">
+                </Link>}
+                {podeCriarCliente && <Link to="/painel/clientes?novo=1" className="flex items-center gap-4 rounded-2xl border border-border bg-card p-5 shadow-sm transition active:scale-[0.98]">
                     <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><UserPlus className="h-6 w-6" /></span>
                     <span className="flex-1"><span className="block font-display text-lg font-semibold">Novo cliente</span><span className="text-sm text-muted-foreground">Cadastrar quem vai ser atendido</span></span>
                     <ChevronRight className="h-5 w-5 text-muted-foreground" />
-                </Link>
+                </Link>}
             </div>
 
             <Erro mensagem={erro || erroEmpresa} />
@@ -114,15 +120,15 @@ const DashboardPage = () => {
                 <Esqueleto linhas={8} />
             ) : (
                 <>
-                    {(gestor && verValores) && (<>
-                    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    {podeVerPainel && (<>
+                    {verValores && <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                         <Estatistica rotulo="Clientes cadastrados" valor={clientes} icone={UserSquare2} />
                         <Estatistica rotulo="Orçamentos" valor={orcamentos.length} icone={FileText} />
                         <Estatistica rotulo="Valor total orçado" valor={moeda(resumo.total)} icone={TrendingUp} />
                         <Estatistica rotulo="Valor aprovado" valor={moeda(resumo.aprovado)} detalhe={`Conversão de ${resumo.conversao.toFixed(1)}%`} icone={BadgeCheck} destaque />
-                    </div>
+                    </div>}
 
-                    <div className="mt-6 grid gap-5 lg:grid-cols-[1.4fr_1fr]">
+                    {verGraficos && <div className="mt-6 grid gap-5 lg:grid-cols-[1.4fr_1fr]">
                         <Cartao>
                             <h2 className="font-display text-base font-semibold">Valor orçado por mês ({new Date().getFullYear()})</h2>
                             <div className="mt-4 h-64">
@@ -156,13 +162,13 @@ const DashboardPage = () => {
                                 </ResponsiveContainer>
                             </div>
                         </Cartao>
-                    </div>
+                    </div>}
 
                     </>)}
 
-                    <div className="mt-6"><MapaOperacao orcamentos={orcamentos} /></div>
+                    {verGraficos && <div className="mt-6"><MapaOperacao orcamentos={orcamentos} /></div>}
 
-                    <Cartao className="mt-6">
+                    {verAtividades && <Cartao className="mt-6">
                         <h2 className="font-display text-base font-semibold">Últimas OS</h2>
                         {orcamentos.length === 0 ? (
                             <p className="mt-4 text-sm text-muted-foreground">Nenhuma OS criada ainda. Toque em "Nova OSP" ou "Nova OSA" para começar.</p>
@@ -186,7 +192,7 @@ const DashboardPage = () => {
                                 ))}
                             </ul>
                         )}
-                    </Cartao>
+                    </Cartao>}
                 </>
             ))}
         </AppShell>

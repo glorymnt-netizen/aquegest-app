@@ -152,14 +152,14 @@ const AppShell = ({ children }) => {
 
             {!isSuper && (
                 <nav className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-                    <div className="mx-auto grid max-w-md grid-cols-5 items-end">
+                    <div className="mx-auto flex max-w-md items-end justify-around">
                         {[
                             { to: '/painel', rotulo: 'Início', icone: LayoutDashboard, exato: true },
-                            { to: '/painel/orcamentos', rotulo: 'OS', icone: FileText },
-                            { novo: true },
-                            { to: '/painel/clientes', rotulo: 'Clientes', icone: UserSquare2 },
+                            { to: '/painel/orcamentos', rotulo: 'OS', icone: FileText, perm: 'orcamentos.visualizar' },
+                            { novo: true, perm: 'orcamentos.criar' },
+                            { to: '/painel/clientes', rotulo: 'Clientes', icone: UserSquare2, perm: 'clientes.visualizar' },
                             { menu: true, rotulo: 'Menu', icone: Menu },
-                        ].map((b, i) => {
+                        ].filter((b) => !b.perm || temPermissao(b.perm)).map((b, i) => {
                             if (b.novo) {
                                 return (
                                     <Link key={i} to="/painel/orcamentos?criar=1" aria-label="Criar OS" className="-mt-5 flex flex-col items-center gap-1 pb-2 text-[11px] font-medium text-primary">
@@ -170,7 +170,7 @@ const AppShell = ({ children }) => {
                             }
                             const Icone = b.icone;
                             const ativo = b.to && (b.exato ? local.pathname === b.to : local.pathname.startsWith(b.to));
-                            const cls = `flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium ${ativo ? 'text-primary' : 'text-muted-foreground'}`;
+                            const cls = `flex min-w-[64px] flex-col items-center gap-1 py-2.5 text-[11px] font-medium ${ativo ? 'text-primary' : 'text-muted-foreground'}`;
                             return b.menu ? (
                                 <button key={i} type="button" onClick={() => setAberto(true)} className={cls}><Icone className="h-6 w-6" />{b.rotulo}</button>
                             ) : (
