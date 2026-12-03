@@ -439,7 +439,7 @@ async function guardarSenhaLocal(uid, email, senha) {
         const m = await getDoc(doc(db, 'empresas', estado.empresa, 'membros', uid)).catch(() => null);
         local = { id: uid, uid, email, nome: email, papel: m?.data()?.papel || 'funcionario', ativo: true, empresa: estado.empresa, created: '', updated: '' };
     }
-    await interno.salvar('users', { ...local, uid, email, troca_senha: false, _sal: sal, _senha: h });
+    await interno.salvar('users', { ...local, uid, email, empresa: estado.empresa || local.empresa, ativo: true, troca_senha: false, _sal: sal, _senha: h });
 }
 
 // ------------------------------------------------------------ login
